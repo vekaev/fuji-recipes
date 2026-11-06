@@ -5,7 +5,7 @@
 """Recipe encoder on frozen DINOv2 features: knowing what a thing is (skin, sky, foliage) should separate colour cast and
 tone from scene content. Same outputs, loss, targets and decode as encoder.Encoder, so the answer means the same thing.
 
-uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--mid] [--out dino1.pt]
+uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--mid] [--degrade] [--out dino1.pt]
 uv run research/look-model/dino.py predict --model dino1.pt[,more.pt] [--cnn encoder.pt,...] <case dir>   (the recipe JSON on the last line)
 
 Half the steps are camera renders, half are looks made by the proxy, as encoder.py --proxy. The checkpoint holds the
@@ -39,6 +39,30 @@ def near_neutral_cast(lab):
         n = w.sum((1, 2)) + 1e-3
         out += [(a * w).sum((1, 2)) / n / 20, (b * w).sum((1, 2)) / n / 20]
     return torch.stack(out, 1)
+
+
+def degrade(imgs):
+    """Examples as they arrive in real life, per photo: a looser crop, softened by resizing, text or a banner on top."""
+    B, N, H, W, _ = imgs.shape
+    x = imgs.reshape(B * N, H, W, 3).permute(0, 3, 1, 2)
+    out = []
+    for im in x:
+        im = im[None]
+        s = random.uniform(0.55, 1.0); ar = random.uniform(0.8, 1.25)
+        ch, cw = min(H, max(16, int(H * s ** 0.5 * ar))), min(W, max(16, int(W * s ** 0.5 / ar)))
+        y0, x0 = random.randint(0, H - ch), random.randint(0, W - cw)
+        im = F.interpolate(im[:, :, y0:y0 + ch, x0:x0 + cw], (H, W), mode="bilinear", align_corners=False)
+        if random.random() < 0.5:
+            f = random.uniform(0.4, 0.9)
+            im = F.interpolate(F.interpolate(im, scale_factor=f, mode="area"), (H, W), mode="bilinear", align_corners=False)
+        if random.random() < 0.25:
+            im = im.clone()
+            for _ in range(random.randint(1, 3)):
+                rh, rw = random.randint(3, 14), random.randint(10, 70)
+                ry, rx = random.randint(0, H - rh), random.randint(0, W - rw)
+                im[:, :, ry:ry + rh, rx:rx + rw] = random.choice([0.0, 1.0])
+        out.append(im)
+    return torch.cat(out).permute(0, 2, 3, 1).reshape(B, N, H, W, 3)
 
 
 def load_model(name, dev):
@@ -137,6 +161,7 @@ def train():
         for g in opt.param_groups: g["lr"] = lr
         k = random.choice([2, 3])
         imgs, cls, reg, mask = gen.batch(n, k) if step % 2 == 1 else enc.batch_real(groups, n, k)
+        if "--degrade" in sys.argv: imgs = degrade(imgs)
         logits, r, _ = model(imgs, wb=cls["wb"])
         loss = enc.loss_fn((logits, r), cls, reg, mask)
         opt.zero_grad(); loss.backward()
