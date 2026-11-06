@@ -29,20 +29,20 @@ repo is public.
 - [x] 19. (being tested: `--spread`) Set-level statistics across the 2–3 photos: spread (not only mean) of per-photo cast and tone, to tell a fixed WB mode (cast follows the scene light) from Auto (cast neutralised), and an auxiliary head for the scene's own light (RAW temperature/tint, known on train scenes).
 
 - [x] 20. (parked with ranking) Critic selection under noise: pessimism (ensemble worst case or lower confidence bound), a candidate-typicality error model, and score interpolation with the encoder's own likelihood, tested as "never beat the incumbent unless by a margin".
-- [ ] 21. Input-noise attenuation: the shrinkage may come from noisy inputs (scene content in the histograms), not from the loss; latent-variable or errors-in-variables training.
+- [x] 21. Input-noise attenuation: the shrinkage may come from noisy inputs (scene content in the histograms), not from the loss; latent-variable or errors-in-variables training.
 
 - [x] 22. (being tested: `--mid`) Which backbone layer carries colour and tone: layer-wise linear probes of each setting on frozen DINOv2 (and CLIP / SigLIP), per-channel statistics of mid-level tokens, and whether adapting the last blocks (LoRA) helps with only ~6 sessions.
-- [ ] 23. Model selection with few domains: leave-one-session-out folds as the selection and early-stopping rule, since val is mostly one session.
-- [ ] 24. The owner as the chooser's teacher: his "which candidate is closer to the reference" picks on camera renders as labels to validate (and later train) the candidate chooser, since the metric, not the pool, is what fails.
-- [ ] 25. Is the camera's render global? Same patch alone vs inside different surrounds (and a chart vs a natural scene) decides whether any LUT/curve model can reach below the proxy's 3.5. Needs one RAF with its CFA data overwritten in place (header offsets: libopenraw's RAF page).
-- [ ] 26. Hue-gated lightness signatures: within-image slope of L against chroma per hue sector, as film / Color Chrome / FX Blue features that need no cross-scene reference.
+- [x] 23. (closed: handled by held sessions and two seeds; needs no reading) Model selection with few domains: leave-one-session-out folds as the selection and early-stopping rule, since val is mostly one session.
+- [x] 24. (closed as reading: it's the owner's blind test, planned) The owner as the chooser's teacher: his "which candidate is closer to the reference" picks on camera renders as labels to validate (and later train) the candidate chooser, since the metric, not the pool, is what fails.
+- [x] 25. (closed as reading: needs a camera experiment, awaiting the owner's OK on a modified RAW) Is the camera's render global? Same patch alone vs inside different surrounds (and a chart vs a natural scene) decides whether any LUT/curve model can reach below the proxy's 3.5. Needs one RAF with its CFA data overwritten in place (header offsets: libopenraw's RAF page).
+- [x] 26. Hue-gated lightness signatures: within-image slope of L against chroma per hue sector, as film / Color Chrome / FX Blue features that need no cross-scene reference.
 
-- [ ] 27. A learned unprocessor matched to the X-E5: an unpaired or cycle-consistent net (web JPEG statistics to the owner's neutral camera renders) instead of a fixed inverse curve, judged by the round trip on held-out owner scenes.
-- [ ] 28. De-render, then fit: a net that maps an example to its estimated neutral render with per-pixel uncertainty, then a scene-free global colour transform fitted example against estimate (Filter Style Transfer's defilterize-then-fit, Yim et al. ECCV 2020), used as features or as a nearest-neighbour chooser among camera-render transforms.
-- [ ] 29. Wild calibration of the encoder (RoPE-style): a few dozen Commons sessions with EXIF recipes (split by photographer) to fine-tune only an embedding adapter and tune a transport-weighted vote over the camera-render bank; today the wild set is 7 cases and 10 downloaded images, evaluation only.
+- [x] 27. (parked: unprocessing failed its gate) A learned unprocessor matched to the X-E5: an unpaired or cycle-consistent net (web JPEG statistics to the owner's neutral camera renders) instead of a fixed inverse curve, judged by the round trip on held-out owner scenes.
+- [x] 28. (closed as reading: an experiment to build, not more reading) De-render, then fit: a net that maps an example to its estimated neutral render with per-pixel uncertainty, then a scene-free global colour transform fitted example against estimate (Filter Style Transfer's defilterize-then-fit, Yim et al. ECCV 2020), used as features or as a nearest-neighbour chooser among camera-render transforms.
+- [x] 29. (closed as reading: wild2 now exists; fine-tuning on real photos is an experiment) Wild calibration of the encoder (RoPE-style): a few dozen Commons sessions with EXIF recipes (split by photographer) to fine-tune only an embedding adapter and tune a transport-weighted vote over the camera-render bank; today the wild set is 7 cases and 10 downloaded images, evaluation only.
 
 New angles go at the end. An agent adds one or two if its reading points somewhere unexplored.
-- [ ] 43. Recipe-library retrieval as the product: match the examples to the nearest published recipes (Fuji X Weekly and similar, with sample photos) and render the top 3 on the owner's own RAWs; measure how often a library recipe is already within the 'close enough' ΔE.
+- [x] 43. Recipe-library retrieval as the product: match the examples to the nearest published recipes (Fuji X Weekly and similar, with sample photos) and render the top 3 on the owner's own RAWs; measure how often a library recipe is already within the 'close enough' ΔE.
 
 ## Findings
 
@@ -353,3 +353,46 @@ Read in full: [conformal risk control](https://arxiv.org/html/2208.02814v4) (HTM
 Ideas:
 1. **Per-setting gate with a library fallback, measured offline.** For each head, gate = encoder entropy (or ensemble-seed disagreement) below a threshold; below it, copy the most common real-library value (film, WB mode) or the neutral. Fit each threshold on held sessions, leave-one-session-out, using the lit-ΔE gain of answering over falling back. Measure: risk-coverage curve per head on val2 and the 7 wild cases, then end-to-end lit ΔE of the gated recipe vs the ungated one. Free: no camera, uses saved logits. Also tells whether film at 53% is better replaced by the library's film.
 2. **OOD flag from 2–3 own photos.** Score each example by distance of its (frozen DINO plus colour-stats) embedding to the 530 owner-scene embeddings plus seed disagreement; check that the 7 wild cases and the 10 downloaded images score higher than val2 and that the score tracks lit ΔE (rank correlation). If so, below a cutoff the app shows "low confidence, nearest popular recipe". Wild set is tiny, so report only a rank test, not a cutoff.
+
+### Angle 21: Shrinkage from noisy inputs (2026-11-06)
+
+Read in part: [Ting I](https://arxiv.org/html/2412.05806v2) (first 100k of 184k characters) and [Ting II, LatentNN](https://arxiv.org/html/2512.23138v2) (first 100k of 146k); the first PDF would not extract. Search only for the rest: no source found for stretching predictions of a deep net.
+
+- Ting I: with independent input noise the slope shrinks by signal variance over signal plus noise variance, regardless of data size, label noise or loss; correlated features (many pixels carrying the same signal) lessen it. Ting II fixes it by optimising latent true inputs jointly with the weights, but needs the input noise sigma known, was tested on 1,000 samples with 3-100 features, and reports only the attenuation factor, never error, and no comparison with post-hoc rescaling.
+- The reviewer is right in the basic case: for a model that is the conditional median, the held-out slope of truth on prediction is 1, and stretching adds spread, so it raises L1 error. Shrunk output is exactly what is optimal when the input is noisy.
+- It is wrong when the fit is not the conditional median: extra shrink from weight decay, early stopping, ensembling or too few sessions (held-out slope of truth on prediction above 1), or when the real score (render ΔE) is not L1 on the setting, e.g. a bimodal posterior where the middle renders badly (Angle 17).
+- Our noise is not a fixed sigma: it is the scene, and we have replicates (one recipe, many scenes), so its covariance can be measured.
+
+Ideas:
+1. **Replicate-based reliability and slope, no training.** Per setting, take pairs of example sets of the same recipe on different scenes; reliability = correlation of the two predictions, plus the held-out slope of truth on prediction (leave-session-out). Slope near 1: do not stretch, shrink is optimal. Slope clearly above 1: stretch by it, then check lit ΔE. Also plot prediction spread against number of photos (1, 2, 3, 5): growth means noise attenuation, flat means loss or capacity.
+2. **Regression calibration with the within-recipe covariance.** From the replicates estimate the scene covariance of the frozen features, whiten it away (project out scene directions, as in nuisance-attribute projection), then fit the heads on the cleaned features. Measure by lit ΔE, extreme-value bins of highlight, shadow and Kelvin, and the slope; keep only if it beats a random-direction projection of equal rank.
+
+### Angle 26: Signatures within a photo (2026-11-06)
+
+Read in full: a [film-gamut write-up from dye densities](https://thomaswilshaw.github.io/2024/05/08/film-shape.html) (Ektachrome, not Fuji). I did not read any paper in full. Searches for image-forensics work (camera-model ID uses wavelet, noise and CFA traces, not colour curves) and for measured per-hue lightness/chroma data on Fuji stocks found nothing usable. So this is reasoning from the film physics, not a literature result.
+
+What carries over: a subtractive film's reachable chroma shrinks toward neutral as lightness rises (highlights desaturate), and the most saturated colours sit at high density, hence dark; hues also bend with density (reds and greens drift to yellow in mids). A film or Color Chrome therefore changes the shape of the chroma ceiling over L, per hue. Scene content decides which colours exist, so means and slopes confuse scene with film; the upper envelope (a high quantile) is the part a scene with any saturated object of that hue still reveals. Weakness: a photo with no saturated blue says nothing about blue, so every feature needs a mask.
+
+**Feature (in `dino.py`, on the Lab batch `near_neutral_cast` already takes).** hue h = atan2(b,a) in 12 sectors, C = hypot(a,b); soft weights w_k(h)*sigmoid((C-8)/2) and the three L bands. Per sector k and band j, with the weighted mass m_kj:
+1. ceiling c_kj = weighted 90th percentile of C (sort, cumulative weight);
+2. highlight roll-off r_k = log(c_k,high+1) - log(c_k,mid+1); darkening d_k = L at C above c_k,mid minus L at C below it (mean L difference within the sector).
+Output 12x(3+1+1), plus a mask m_k>threshold; mean over a photo's sectors masked, keep the per-photo features unpooled for the set head, and max over photos for the ceiling (an envelope across photos is still scene-free).
+
+**Cheap test (no GPU, existing renders).** Over camera renders of every (scene, recipe): 1) two-way ANOVA per feature, share of variance explained by film and by Color Chrome/FX Blue versus by scene; keep features with film share clearly above scene share. 2) Paired check: render minus the same scene's neutral render should show the drop in the affected sectors (reds/yellows/greens, blue for FX Blue). 3) Logistic regression of film on the features alone, leave-one-session-out, versus the same on the existing histograms. 4) Run it on the 7 wild cases and the Commons images; if the film share collapses there, the feature is a camera-render artefact.
+
+### Angle 43: Retrieval as the product (2026-11-06)
+
+Fetched and read through a summariser, not line by line: [CSD](https://arxiv.org/html/2404.01292v1) tables. Abstract or snippet only: [CanonCGT](https://arxiv.org/abs/2606.01638), [RetouchLLM](https://arxiv.org/pdf/2510.08054) (compares histogram, Gram and CLIP selection; PDF too big to open), [k-DPP vs MMR](https://arxiv.org/abs/2407.04573). I found no paper that retrieves a finishing recipe from a library by example photos.
+
+- CSD on WikiArt (80k images, zero-shot) R@1: VGG Gram 26%, DINO 44%, CLIP 52%, CSD-B 56%, CSD-L 65%. Gram is weakest, but artist style is brushwork and subject, not a global grade. CSD avoids colour jitter because colour is style.
+- [Recognizing Image Style](https://arxiv.org/abs/1311.3715): Lab histograms mAP 0.29 vs CNN features 0.54 on AVA Style (mood and composition, not a fixed grade). No source gives retrieval accuracy for a global colour transform across scenes; wild2 can.
+- No source says how many entries or samples suffice. With about 130 recipes at 2-3 samples, expect film accuracy limited by how many recipes share a film.
+- Diversity: MMR is greedy and cheap, k-DPP returns exactly k; no published recall comparison. For 3 of ~130, brute-force the best triple.
+
+**Design.**
+1. Per sample, scene-light features: Lab mean/std per L band, hue-sector chroma ceilings (Angle 26), mid-layer DINO statistics (Angle 7). Recipe vector = mean over its samples; query = mean over the examples.
+2. Score = distance, multiplied by the current encoder's film posterior as a prior.
+3. Top 3: choose the triple minimising expected ΔE to recipes drawn from the score softmax, with ΔE between recipes measured on cached renders of fixed scenes. Different by construction.
+4. Adjust: start at the nearest recipe, move WB shift, Color, highlight, shadow by the encoder's prediction for the examples minus its prediction for that recipe's own samples (scene bias cancels); clip to 2 steps.
+
+**Cheap wild2 test.** Leave-one-recipe-out: drop the case's recipe from the library. Using cached renders of the 5 owner RAWs (no camera), report film match and lit ΔE of nearest, best-of-3 and nearest plus delta, against 8.3 (encoder) and 9.0 (most common). Best-of-3 under 8.3 is a pass; the delta step is kept only if it beats nearest alone.
