@@ -11,6 +11,7 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | 1 (2026-11-05) | 4/10 | 3/10 |
 | 2 (2026-11-06) | 5/10 | 3/10 |
 | 3 (2026-11-06) | 5/10 | 4/10 |
+| 4 (2026-11-06) | 5/10 | not run: the owner's Codex allowance ran out, until Dec 5 |
 
 ## Findings
 
@@ -47,4 +48,12 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R3-9 | OpenAI | should | Wild labels aren't traceable | yes | Commons set with EXIF labels, split by photographer |
 | R3-10 | OpenAI | should | Texture and detail unjudged | known (R1-8) | open before shipping |
 | R3-11 | Claude | nit | Aug 15 is 156 of 240 val2 refs; test2's Aug 5 touches train Aug 6 | yes for refs; the second is a suspicion | recorded as limits: val2 has been looked at too often to rebuild; check Aug 5 against Aug 6 before test2 |
+| R4-1 | Claude | blocker | 11 of 40 wild2 cases defective: mixed looks, a print scan, title cards, invented H/S, guessed Acros filters | yes for the ones viewed (035, 016, 026, 019) | clean list frozen before round 6's scores; `compare.py` reports both |
+| R4-2 | Claude | blocker | No proven colour gain on wild2; five mono cases supply 61% of the gain, mostly B&W detection | yes: compare output | lead with clean colour |
+| R4-3 | Claude | should | Prior built but never trained | yes: `round6.sh` | round 7 |
+| R4-4 | Claude | should | `--wide` bundles chroma and DR relabelling | yes | round 7 splits it if `--wide` helps |
+| R4-5 | Claude | should | wild2's photos are one photographer's; refs barely track truth renders (b .38 vs .88) | photographer yes, correlations from reviewer | a limit to report |
+| R4-6 | Claude | should | No pre-registered winner rule; wild2 will become a tuning set; old val costs an hour | yes | winner: clean colour on wild2, val2 as a guard; val for the winner only; wild3 held back |
+| R4-7 | Claude | nit | Scores had no camera-wait retry; results log cut short | yes: lib.sh | fixed |
+| R4-8 | Claude | idea | Reopen unprocessed public photos, judged on clean wild2 colour instead of the proxy gate | plausible: the gate was a proxy for what matters | round 7 arm |
 

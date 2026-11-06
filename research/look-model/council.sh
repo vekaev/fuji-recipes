@@ -1,4 +1,5 @@
 #!/bin/bash
+# The owner's Codex allowance ran out on 2026-11-06 (until Dec 5): don't run this before then.
 # One council round's outside reviewer: code, notes and scores go to OpenAI through the owner's Codex login. No photos,
 # no renders, no holdout. Usage: council.sh <round>   -> writes council/round-N-openai.md in the data folder.
 D=~/Library/Caches/FujiRecipes/look-model; R=~/Documents/dev/fuji-recipes/research/look-model; N=$1

@@ -45,7 +45,7 @@ def wb(v):
     red = int(r.group(1).replace("−", "-")) if r else 0; blue = int(b.group(1).replace("−", "-")) if b else 0
     k = re.search(r"(\d{4,5})\s*k", low)
     if k: return "Kelvin", int(k.group(1)), red, blue
-    for key, name in (("white priority", "Auto White Priority"), ("ambience", "Auto Ambience Priority"), ("auto", "Auto"), ("daylight", "Daylight"), ("fine", "Daylight"), ("shade", "Shade"),
+    for key, name in (("white priority", "Auto White Priority"), ("ambience", "Auto Ambience Priority"), ("ambiance", "Auto Ambience Priority"), ("auto", "Auto"), ("daylight", "Daylight"), ("fine", "Daylight"), ("shade", "Shade"),
                       ("fluorescent 1", "Fluorescent 1"), ("fluorescent 2", "Fluorescent 2"), ("fluorescent 3", "Fluorescent 3"), ("incandescent", "Incandescent"), ("underwater", "Underwater")):
         if key in low: return name, None, red, blue
     return None
@@ -71,6 +71,7 @@ def main():
     paths = [t["path"] for t in tree if t["type"] == "blob" and t["path"].endswith(".md") and "/" in t["path"]]
     real = []
     wild2 = set(json.load(open(f"{DATA}/wild2-paths.json"))) if os.path.exists(f"{DATA}/wild2-paths.json") else set()
+    if os.path.exists(f"{HOLD}/wild3-paths.json"): wild2 |= set(json.load(open(f"{HOLD}/wild3-paths.json")))
     for p in paths:
         if p in wild2: continue
         d = json.loads(gh(f"repos/{REPO}/contents/{urllib.parse.quote(p)}"))

@@ -58,3 +58,7 @@ line("colour", [i for i in A if not A[i]["mono"]])
 line("mono", [i for i in A if A[i]["mono"]])
 line("real", [i for i in A if A[i]["source"] != "random"])
 line("random", [i for i in A if A[i]["source"] == "random"])
+if which == "wild2":     # cases with sound labels (COUNCIL R4-1), decided before round 6's scores
+    clean = set(json.load(open(f"{D}/wild2-clean.json")))
+    line("clean", [i for i in A if i in clean])
+    line("clean col", [i for i in A if i in clean and not A[i]["mono"]])
