@@ -5,7 +5,7 @@
 """Recipe encoder on frozen DINOv2 features: knowing what a thing is (skin, sky, foliage) should separate colour cast and
 tone from scene content. Same outputs, loss, targets and decode as encoder.Encoder, so the answer means the same thing.
 
-uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--out dino1.pt]
+uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--mid] [--out dino1.pt]
 uv run research/look-model/dino.py predict --model dino1.pt[,more.pt] [--cnn encoder.pt,...] <case dir>   (the recipe JSON on the last line)
 
 Half the steps are camera renders, half are looks made by the proxy, as encoder.py --proxy. The checkpoint holds the
@@ -43,7 +43,7 @@ def near_neutral_cast(lab):
 
 def load_model(name, dev):
     state = torch.load(f"{DATA}/models/{name}", map_location=dev)
-    m = Dino(spread="set.0.weight" in state).to(dev)
+    m = Dino(spread="set.0.weight" in state, mid="midp.0.weight" in state).to(dev)
     m.load_state_dict(state); m.eval()
     return m
 
@@ -51,9 +51,12 @@ def load_model(name, dev):
 class Dino(nn.Module):
     """Frozen ViT -> per patch: its token and its mean Lab -> 2 transformer layers -> pooled over patches, with the Lab
     histograms -> averaged over the 2-3 photos -> Encoder's heads."""
-    def __init__(self, pretrained=False, d=192, keep=128, spread=False):
+    def __init__(self, pretrained=False, d=192, keep=128, spread=False, mid=False):
         super().__init__()
         self.spread = spread
+        self.mid = mid
+        # The last layer is trained to ignore colour and tone. Middle layers' token statistics keep more of them (AdaIN style).
+        if mid: self.midp = nn.Sequential(nn.Linear(2 * 3 * 384, 256), nn.SiLU())
         # Keep how the photos differ: Auto WB leaves about the same small cast on every photo, a fixed mode or Kelvin
         # follows each scene's light. A plain mean over the photos erases that.
         if spread: self.set = nn.Sequential(nn.Linear(2 * (384 + 6), 384), nn.SiLU())
@@ -68,7 +71,7 @@ class Dino(nn.Module):
         layer = nn.TransformerEncoderLayer(d, 4, 2 * d, dropout=0.0, activation="gelu", batch_first=True, norm_first=True)
         self.blocks = nn.TransformerEncoder(layer, 2, norm=nn.LayerNorm(d), enable_nested_tensor=False)
         self.hist = nn.Sequential(nn.Linear(3 * 3 * 16, 256), nn.SiLU())
-        self.mix = nn.Sequential(nn.Linear(2 * d + 256, 384), nn.SiLU(), nn.Linear(384, 384), nn.SiLU())
+        self.mix = nn.Sequential(nn.Linear(2 * d + 256 + (256 if mid else 0), 384), nn.SiLU(), nn.Linear(384, 384), nn.SiLU())
         self.heads = nn.ModuleDict({k: nn.Linear(384, n) for k, n in HEADS.items()})
         self.reg = nn.Linear(384, len(REG))
         self.shift = nn.Linear(384, 2 * len(WBS))
@@ -83,10 +86,15 @@ class Dino(nn.Module):
         h = self.hist(histograms(rgb_to_lab(x)))
         up = F.interpolate(x, SIZE, mode="bilinear", align_corners=False)
         with torch.no_grad():
-            t = self.backbone.forward_features((up - self.mean) / self.std)[:, self.backbone.num_prefix_tokens:]
+            norm = (up - self.mean) / self.std
+            t = self.backbone.forward_features(norm)[:, self.backbone.num_prefix_tokens:]
+            if self.mid:
+                layers = self.backbone.get_intermediate_layers(norm, n=[2, 5, 8], reshape=False, norm=False)
+                stats = torch.cat([torch.cat([l.mean(1), l.std(1)], 1) for l in layers], 1)
             lab = F.avg_pool2d(rgb_to_lab(up), PATCH).flatten(2).transpose(1, 2) / self.lab_scale
         p = self.blocks(self.join(torch.cat([self.token(t), lab], -1)))
         f = torch.cat([p.mean(1), p.amax(1)], 1)
+        if self.mid: h = torch.cat([h, self.midp(stats)], 1)
         e = self.mix(torch.cat([f, h], 1))
         if not self.spread: return e.reshape(B, N, -1).mean(1)
         z = torch.cat([e, near_neutral_cast(rgb_to_lab(x))], 1).reshape(B, N, -1)
@@ -114,7 +122,7 @@ def train():
     import synth
     gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True)
     for p in gen.model.parameters(): p.requires_grad_(False)
-    model = Dino(pretrained=True, spread="--spread" in sys.argv).to(dev)
+    model = Dino(pretrained=True, spread="--spread" in sys.argv, mid="--mid" in sys.argv).to(dev)
     params = model.head_parameters()
     print(f"head {sum(p.numel() for p in params) / 1e6:.2f} M parameters, backbone frozen", flush=True)
     opt = torch.optim.AdamW(params, LR, weight_decay=1e-4)
