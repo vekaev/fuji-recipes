@@ -140,7 +140,8 @@ def real_groups():
             sc = scenes.get(j["raf"])
             if sc is None: continue    # a scene since moved to val / test
             if j["recipe_id"] in banned or common.bad_scene(j["raf"]): continue
-            tr.setdefault(j["recipe_id"], (j["settings"], []))[1].append(common.load_render(m["jpeg"]))
+            # bytes, not floats: 30,000 renders would otherwise cost 6 GB in each training process
+            tr.setdefault(j["recipe_id"], (j["settings"], []))[1].append((common.load_render(m["jpeg"]) * 255 + 0.5).astype(np.uint8))
     return [g for g in tr.values() if len(g[1]) >= 2]
 
 
@@ -201,7 +202,7 @@ def batch_real(groups, n, k=3, aug=True):
         c, r, m = targets(s)
         for h in HEADS: cls[h].append(c[h])
         reg.append(r); mask.append(m)
-    return (torch.tensor(np.stack(imgs)).to(dev), {h: torch.tensor(cls[h]).to(dev) for h in HEADS},
+    return (torch.tensor(np.stack(imgs).astype(np.float32) / 255).to(dev), {h: torch.tensor(cls[h]).to(dev) for h in HEADS},
             torch.tensor(np.stack(reg)).to(dev), torch.tensor(np.stack(mask)).to(dev))
 
 
