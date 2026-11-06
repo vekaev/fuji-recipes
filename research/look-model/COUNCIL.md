@@ -55,5 +55,4 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R4-5 | Claude | should | wild2's photos are one photographer's; refs barely track truth renders (b .38 vs .88) | photographer yes, correlations from reviewer | a limit to report |
 | R4-6 | Claude | should | No pre-registered winner rule; wild2 will become a tuning set; old val costs an hour | yes | winner: clean colour on wild2, val2 as a guard; val for the winner only; wild3 held back |
 | R4-7 | Claude | nit | Scores had no camera-wait retry; results log cut short | yes: lib.sh | fixed |
-| R4-8 | Claude | idea | Reopen unprocessed public photos, judged on clean wild2 colour instead of the proxy gate | plausible: the gate was a proxy for what matters | round 7 arm |
-
+| R4-8 | Claude | idea | Reopen unprocessed public photos, judged on clean wild2 colour instead of the proxy gate | plausible: the gate was a proxy for what matters | tried: **the first real gain on real colour photos**, 7.85 to 6.91 in both seeds, against the same-data control. The earlier gate was the wrong question |

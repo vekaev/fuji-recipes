@@ -28,7 +28,7 @@ WILD = os.path.expanduser("~/Library/Caches/FujiRecipes/look-wild")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FUJI = os.path.join(REPO, ".build/debug/fuji")
 TEXTURE = ("grain_roughness", "grain_size", "sharpness", "high_iso_nr")
-SETS = {"val": (DATA, "cases-val.json"), "val2": (DATA, "cases-val2.json"), "wild": (DATA, "cases-wild.json"), "wild2": (DATA, "cases-wild2.json"), "test2": (HOLD, "cases-test2.json")}
+SETS = {"val": (DATA, "cases-val.json"), "val2": (DATA, "cases-val2.json"), "wild": (DATA, "cases-wild.json"), "wild2": (DATA, "cases-wild2.json"), "test2": (HOLD, "cases-test2.json"), "wild3": (HOLD, "cases-wild3.json")}
 LIT = 10.0
 
 
@@ -104,7 +104,7 @@ def main():
         for c in cases: package(c, base, cache, prefix)
         print(f"{len(cases)} case folders in {base}/{prefix}"); return
     if arg("--predictions"):
-        if which == "test2": sys.exit("test2 takes --predict only")
+        if which in ("test2", "wild3"): sys.exit(which + " takes --predict only")
         preds = json.load(open(arg("--predictions")))
     else:
         cmd = arg("--predict") or sys.exit("--predict <command> or --predictions <file>")
@@ -140,7 +140,7 @@ def main():
             f" | real {part([r for r in rows if r['source'] != 'random'])} | random {part([r for r in rows if r['source'] == 'random'])} | {which} {label}")
     print(line)
     rec = {"time": time.strftime("%Y-%m-%d %H:%M"), "set": which, "label": label, "line": line}
-    if which != "test2": rec["cases"] = rows
+    if which not in ("test2", "wild3"): rec["cases"] = rows
     with open(f"{base}/scores2.jsonl", "a") as f: f.write(json.dumps(rec) + "\n")
 
 

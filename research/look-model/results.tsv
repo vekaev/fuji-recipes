@@ -24,3 +24,26 @@ c80a16d	3.45	0.25	6.41	0.42	40	open: within noise; round 3 is its two-seed check
 -	val2 lit 4.82	13/32	7.04	0.53	50	kept: reference	r4 spread, val2
 -	val2 lit 4.55	15/38	6.64	0.53	50	check: second seed of spread, within noise of r4 spread	r5 spread seed 1, val2
 -	val2 lit 4.14	16/46	6.05	0.54	50	OPEN, not a proven gain: r4 and r5 saw different simulator scenes, and the same-architecture swing is as large (council R3-2); no gain on old val (4.95 vs 4.91)	r5 mid, val2 (DINOv2 middle-layer statistics)
+r6	lit 9.73 p90 13.87 match3 1 match5 2 of 	-	-	-	-	?	baseline neutral, wild2
+r6	lit 9.09 p90 13.33 match3 0 match5 0 of 	-	-	-	-	?	baseline library-mean, wild2
+r6	lit 7.66 p90 10.54 match3 2 match5 6 of 	-	-	-	-	?	r5 mid seed 1, wild2
+r6	lit 7.51 p90 10.43 match3 1 match5 6 of 40 all 6.82 film 0.28 | colour lit 8.13 m3 0 m5 2/35 | mono lit 3.15 m3 1 m5 4/5 | real lit 7.51 m3 1 m5 6/40 | random - | wild2 r6 wide0	-	-	-	-	?	r6 wide0, wild2
+r6	lit 4.52 p90 6.59 match3 15 match5 37 of 80 all 3.84 film 0.56 | colour lit 4.78 m3 11 m5 28/67 | mono lit 3.16 m3 4 m5 9/13 | real lit 4.15 m3 11 m5 23/43 | random lit 4.95 m3 4 m5 14/37 | val2 r6 wi	-	-	-	-	?	r6 wide0, val2
+r6	lit 7.37 p90 10.32 match3 2 match5 6 of 40 all 6.72 film 0.25 | colour lit 7.97 m3 0 m5 2/35 | mono lit 3.18 m3 2 m5 4/5 | real lit 7.37 m3 2 m5 6/40 | random - | wild2 r6 wide1	-	-	-	-	?	r6 wide1, wild2
+r6	lit 4.49 p90 6.62 match3 16 match5 39 of 80 all 3.83 film 0.59 | colour lit 4.82 m3 12 m5 30/67 | mono lit 2.81 m3 4 m5 9/13 | real lit 4.25 m3 12 m5 25/43 | random lit 4.77 m3 4 m5 14/37 | val2 r6 wi	-	-	-	-	?	r6 wide1, val2
+r6	lit 7.23 p90 10.06 match3 2 match5 9 of 40 all 6.59 film 0.17 | colour lit 7.83 m3 0 m5 5/35 | mono lit 3.02 m3 2 m5 4/5 | real lit 7.23 m3 2 m5 9/40 | random - | wild2 r6 mid0	-	-	-	-	?	r6 mid0, wild2
+r6	lit 4.51 p90 6.55 match3 13 match5 38 of 80 all 3.80 film 0.54 | colour lit 4.59 m3 12 m5 32/67 | mono lit 4.08 m3 1 m5 6/13 | real lit 4.17 m3 10 m5 22/43 | random lit 4.91 m3 3 m5 16/37 | val2 r6 mi	-	-	-	-	?	r6 mid0, val2
+r6	lit 7.65 p90 10.54 match3 3 match5 5 of 40 all 6.90 film 0.25 | colour lit 8.37 m3 0 m5 1/35 | mono lit 2.62 m3 3 m5 4/5 | real lit 7.65 m3 3 m5 5/40 | random - | wild2 r6 mid1	-	-	-	-	?	r6 mid1, wild2
+r6	lit 4.23 p90 6.26 match3 15 match5 42 of 80 all 3.65 film 0.59 | colour lit 4.47 m3 10 m5 33/67 | mono lit 2.98 m3 5 m5 9/13 | real lit 3.97 m3 10 m5 25/43 | random lit 4.52 m3 5 m5 17/37 | val2 r6 mi	-	-	-	-	?	r6 mid1, val2
+r6	lit 7.45 p90 10.35 match3 2 match5 5 of 40 all 6.72 film 0.12 | colour lit 8.08 m3 0 m5 1/35 | mono lit 3.08 m3 2 m5 4/5 | real lit 7.45 m3 2 m5 5/40 | random - | wild2 r6 nomid0	-	-	-	-	?	r6 nomid0, wild2
+r6	lit 4.79 p90 7.03 match3 14 match5 33 of 80 all 4.06 film 0.55 | colour lit 5.06 m3 11 m5 26/67 | mono lit 3.41 m3 3 m5 7/13 | real lit 4.24 m3 12 m5 21/43 | random lit 5.44 m3 2 m5 12/37 | val2 r6 no	-	-	-	-	?	r6 nomid0, val2
+r6	lit 7.51 p90 10.43 match3 2 match5 6 of 40 all 6.85 film 0.17 | colour lit 8.16 m3 0 m5 2/35 | mono lit 2.98 m3 2 m5 4/5 | real lit 7.51 m3 2 m5 6/40 | random - | wild2 r6 nomid1	-	-	-	-	?	r6 nomid1, wild2
+r6	lit 4.49 p90 6.57 match3 12 match5 41 of 80 all 3.78 film 0.56 | colour lit 4.69 m3 11 m5 33/67 | mono lit 3.47 m3 1 m5 8/13 | real lit 4.09 m3 9 m5 23/43 | random lit 4.95 m3 3 m5 18/37 | val2 r6 nom	-	-	-	-	?	r6 nomid1, val2
+r6	lit 7.35 p90 10.17 match3 2 match5 9 of 40 all 6.63 film 0.25 | colour lit 7.97 m3 0 m5 5/35 | mono lit 3.01 m3 2 m5 4/5 | real lit 7.35 m3 2 m5 9/40 | random - | wild2 r7 prior0	-	-	-	-	?	r7 prior0, wild2
+r6	lit 4.18 p90 6.23 match3 17 match5 46 of 80 all 3.56 film 0.64 | colour lit 4.30 m3 14 m5 38/67 | mono lit 3.56 m3 3 m5 8/13 | real lit 3.90 m3 12 m5 26/43 | random lit 4.51 m3 5 m5 20/37 | val2 r7 pr	-	-	-	-	?	r7 prior0, val2
+r6	lit 7.54 p90 10.25 match3 1 match5 8 of 40 all 6.87 film 0.23 | colour lit 8.18 m3 0 m5 4/35 | mono lit 3.03 m3 1 m5 4/5 | real lit 7.54 m3 1 m5 8/40 | random - | wild2 r7 prior1	-	-	-	-	?	r7 prior1, wild2
+r6	lit 4.27 p90 6.26 match3 14 match5 43 of 80 all 3.63 film 0.61 | colour lit 4.51 m3 10 m5 34/67 | mono lit 3.03 m3 4 m5 9/13 | real lit 3.88 m3 10 m5 24/43 | random lit 4.72 m3 4 m5 19/37 | val2 r7 pr	-	-	-	-	?	r7 prior1, val2
+r6	lit 6.67 p90 9.58 match3 3 match5 9 of 40 all 6.01 film 0.23 | colour lit 7.20 m3 1 m5 5/35 | mono lit 2.96 m3 2 m5 4/5 | real lit 6.67 m3 3 m5 9/40 | random - | wild2 r7 public0	-	-	-	-	?	r7 public0, wild2
+r6	lit 4.25 p90 6.30 match3 13 match5 42 of 80 all 3.63 film 0.57 | colour lit 4.49 m3 8 m5 32/67 | mono lit 3.02 m3 5 m5 10/13 | real lit 4.14 m3 7 m5 22/43 | random lit 4.39 m3 6 m5 20/37 | val2 r7 pub	-	-	-	-	?	r7 public0, val2
+r6	lit 6.79 p90 9.74 match3 2 match5 7 of 40 all 6.10 film 0.30 | colour lit 7.34 m3 0 m5 3/35 | mono lit 2.92 m3 2 m5 4/5 | real lit 6.79 m3 2 m5 7/40 | random - | wild2 r7 public1	-	-	-	-	?	r7 public1, wild2
+-	wild2 clean colour 6.91 and 6.91, two seeds	-	-	-	-	KEPT: first real gain on real photos, -0.94 ± 0.29 against the same-data control, 19 of 27 wins; val2 about the same (4.25). wild2 has been looked at often: wild3 holds the final check	r7 public scenes, two seeds

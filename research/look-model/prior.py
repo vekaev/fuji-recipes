@@ -78,7 +78,7 @@ def main():
         s = parse(base64.b64decode(d["content"]).decode("utf-8", "ignore"))
         if s: real.append(s)
     print(f"{len(paths)} files, {len(real)} parsed")
-    held = [c["recipe"] for f in (f"{DATA}/cases-val.json", f"{HOLD}/cases-test.json", f"{DATA}/cases-wild2.json") if os.path.exists(f) for c in json.load(open(f))]
+    held = [c["recipe"] for f in (f"{DATA}/cases-val.json", f"{HOLD}/cases-test.json", f"{DATA}/cases-wild2.json", f"{HOLD}/cases-wild3.json") if os.path.exists(f) for c in json.load(open(f))]
     split = json.load(open(f"{DATA}/library-split.json"))
     own = [s for a, s in R.library() if a in set(split["train_pool"])]
     kept = [s for s in real + own if all(R.distance(s, h) > NEAR for h in held)]

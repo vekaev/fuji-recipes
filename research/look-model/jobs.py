@@ -20,7 +20,7 @@ NEAR = 4
 
 
 def held():
-    fs = [f"{DATA}/cases-val.json", f"{HOLD}/cases-test.json"] + [f for f in (f"{DATA}/cases-wild2.json",) if os.path.exists(f)]
+    fs = [f"{DATA}/cases-val.json", f"{HOLD}/cases-test.json"] + [f for f in (f"{DATA}/cases-wild2.json", f"{HOLD}/cases-wild3.json") if os.path.exists(f)]
     return [c["recipe"] for f in fs for c in json.load(open(f))]
 
 

@@ -40,6 +40,10 @@ val2 (camera's own previews as examples) the same models reach 4.82 against 9.46
 open question. Unprocessing public JPEGs for the simulator failed its gate. As-shot WB matters a lot to the simulator:
 borrowed scene facts cost 6.4 on fixed WB modes, 3.1 on Auto.
 
+Round 6 and 7, same data and steps, two seeds, clean colour on wild2 / val2: no middle layers 7.92 / 4.64, middle layers 7.85 / 4.37,
+colourful scenes 7.68 / 4.50, real-recipe pool 7.89 / 4.22, **public photos as half the simulator's scenes 6.91 / about 4.3**. Plain Provia
+9.94 / 9.46, best fixed recipe 9.19 / 9.24. So scene variety is what moves real photos, as the reviewers argued; encoder features don't.
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be
