@@ -28,7 +28,7 @@ WILD = os.path.expanduser("~/Library/Caches/FujiRecipes/look-wild")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FUJI = os.path.join(REPO, ".build/debug/fuji")
 TEXTURE = ("grain_roughness", "grain_size", "sharpness", "high_iso_nr")
-SETS = {"val": (DATA, "cases-val.json"), "val2": (DATA, "cases-val2.json"), "wild": (DATA, "cases-wild.json"), "test2": (HOLD, "cases-test2.json")}
+SETS = {"val": (DATA, "cases-val.json"), "val2": (DATA, "cases-val2.json"), "wild": (DATA, "cases-wild.json"), "wild2": (DATA, "cases-wild2.json"), "test2": (HOLD, "cases-test2.json")}
 LIT = 10.0
 
 
@@ -128,6 +128,7 @@ def main():
                      "dE": round(float(np.mean([d["lit"] for d in ds])), 2), "all": round(float(np.mean([d["all"] for d in ds])), 2),
                      "worst": round(max(d["lit"] for d in ds), 2), "p90": round(float(np.mean([d["p90"] for d in ds])), 2),
                      "match3": max(d["lit"] for d in ds) <= 3, "match5": max(d["lit"] for d in ds) <= 5,
+                     "per": {os.path.basename(r): round(d["lit"], 2) for r, d in zip(c["evals"], ds)},
                      "film": preds[c["id"]].get("film") == c["recipe"]["film"]})
 
     def part(rs):

@@ -10,6 +10,7 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 |---|---|---|
 | 1 (2026-11-05) | 4/10 | 3/10 |
 | 2 (2026-11-06) | 5/10 | 3/10 |
+| 3 (2026-11-06) | 5/10 | 4/10 |
 
 ## Findings
 
@@ -35,3 +36,15 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R2-7 | Claude | should | Thresholds uncalibrated | known | open: the owner's blind A/B |
 | R2-8 | Claude | idea | Unprocess many public photos into simulator inputs for scene variety | untested | gate failed: unprocessed inputs are 4.6-5.4 from the true decode through the simulator, against its own 3.5 (`public.py gate`; decode with borrowed facts alone is 4.6). Nothing downloaded. Parked |
 | R2-9 | OpenAI | should | Train a chooser directly on camera-rendered candidates | plausible | declined for now: the reasons in R2-5 and the simulator gap come first |
+| R3-1 | Claude | blocker | `--degrade` crashes on MPS and a missing model would log 99s | yes: code path; reviewer ran it 40 of 40 | fixed: resize without area mode; scoring refuses a missing model |
+| R3-2 | Claude | blocker | The 4.14 "real gain" is confounded: `synth.py` reads scenes.json live, so r5 saw more simulator scenes than r4; mid is confounded with seed | yes: timeline; val shows no gain | corrected in results.tsv; round 6 runs same data, same steps, two seeds |
+| R3-3 | both | should | `compare.py`: days only reweight cases, so errors are understated | yes: code | fixed: per-scene results stored, recipes and days drawn together; older runs say so |
+| R3-4 | Claude | should | Round 6 lacked a no-mid arm and second seeds; time budgets give unequal steps | yes | fixed: fixed step counts, arms in pairs of seeds |
+| R3-5 | Claude | should | Simulator scenes gated on DR: 81% of looks from two sessions | yes: `synth.py` | fixed behind `--wide`: half of DR200/400 recipes go on any scene, labelled DR100 |
+| R3-6 | Claude | should | Wild fails on scene chroma and labels: real refs 18.5 vs 9.4 chroma; wild-002's label doesn't match its samples | partly: reviewer's measurements; contact sheet agrees | testing: chroma augmentation behind `--wide`; don't decide on the 7 library cases; Commons set being built |
+| R3-7 | Claude | should | Prior arm pre-biased by random cases | yes: 37 of 80 random | the `real` subset decides that arm |
+| R3-8 | OpenAI | should | `load_photo` ignores EXIF orientation | yes: code; no ref has a tag today | fixed |
+| R3-9 | OpenAI | should | Wild labels aren't traceable | yes | Commons set with EXIF labels, split by photographer |
+| R3-10 | OpenAI | should | Texture and detail unjudged | known (R1-8) | open before shipping |
+| R3-11 | Claude | nit | Aug 15 is 156 of 240 val2 refs; test2's Aug 5 touches train Aug 6 | yes for refs; the second is a suspicion | recorded as limits: val2 has been looked at too often to rebuild; check Aug 5 against Aug 6 before test2 |
+

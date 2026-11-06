@@ -5,7 +5,7 @@
 """Recipe encoder on frozen DINOv2 features: knowing what a thing is (skin, sky, foliage) should separate colour cast and
 tone from scene content. Same outputs, loss, targets and decode as encoder.Encoder, so the answer means the same thing.
 
-uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--mid] [--degrade] [--pool synth-recipes-prior.json] [--out dino1.pt]
+uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--steps N] [--mid] [--degrade] [--wide] [--pool synth-recipes-prior.json] [--out dino1.pt]
 uv run research/look-model/dino.py predict --model dino1.pt[,more.pt] [--cnn encoder.pt,...] <case dir>   (the recipe JSON on the last line)
 
 Half the steps are camera renders, half are looks made by the proxy, as encoder.py --proxy. The checkpoint holds the
@@ -54,7 +54,8 @@ def degrade(imgs):
         im = F.interpolate(im[:, :, y0:y0 + ch, x0:x0 + cw], (H, W), mode="bilinear", align_corners=False)
         if random.random() < 0.5:
             f = random.uniform(0.4, 0.9)
-            im = F.interpolate(F.interpolate(im, scale_factor=f, mode="area"), (H, W), mode="bilinear", align_corners=False)
+            small = F.interpolate(im, size=(max(8, int(H * f)), max(8, int(W * f))), mode="bilinear", align_corners=False, antialias=False)
+            im = F.interpolate(small, (H, W), mode="bilinear", align_corners=False)
         if random.random() < 0.25:
             im = im.clone()
             for _ in range(random.randint(1, 3)):
@@ -144,7 +145,7 @@ def train():
     groups = load_groups()
     print(f"{len(groups)} recipes to train on, {sum(len(g[1]) for g in groups)} renders", flush=True)
     import synth
-    gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True, pool=arg("--pool", "synth-recipes.json"))
+    gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True, pool=arg("--pool", "synth-recipes.json"), wide="--wide" in sys.argv)
     for p in gen.model.parameters(): p.requires_grad_(False)
     model = Dino(pretrained=True, spread="--spread" in sys.argv, mid="--mid" in sys.argv).to(dev)
     params = model.head_parameters()
@@ -152,11 +153,12 @@ def train():
     opt = torch.optim.AdamW(params, LR, weight_decay=1e-4)
     n = int(arg("--batch", 24))
     minutes = float(arg("--minutes", 40)); t0 = time.time(); end = t0 + 60 * minutes; step = 0
+    steps = int(arg("--steps", 0))      # a fixed count, so runs sharing the GPU stay comparable
     out = f"{DATA}/models/{arg('--out', 'dino1.pt')}"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     avg = None
-    while time.time() < end:
-        frac = (time.time() - t0) / (60 * minutes)
+    while (step < steps) if steps else (time.time() < end):
+        frac = step / steps if steps else (time.time() - t0) / (60 * minutes)
         lr = LR * 0.5 * (1 + np.cos(np.pi * min(1, frac))) * min(1, (step + 1) / WARMUP)
         for g in opt.param_groups: g["lr"] = lr
         k = random.choice([2, 3])

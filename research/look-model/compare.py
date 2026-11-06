@@ -27,19 +27,32 @@ if which != "val":     # val2's owner scenes sit on a few days: days are what's 
     day = {s["raf"]: s["time"][:10] for s in json.load(open(f"{D}/scenes.json"))}
     evals = {i: [day[r] for r in v] for i, v in evals.items()}
     scenes = sorted({r for v in evals.values() for r in v})
+per = all("per" in A[i] and "per" in B[i] for i in A)
+if not per: print("no per-scene results: this error is too small, rerun with the current score2.py")
+sess = {os.path.basename(s["raf"]): (s["time"][:10] if which != "val" else s["raf"]) for s in json.load(open(f"{D}/scenes.json"))}
 def line(name, ids):
     if len(ids) < 2: return
     d = {i: B[i]["dE"] - A[i]["dE"] for i in ids}
     m = sum(d.values()) / len(d); se = math.sqrt(sum((x - m) ** 2 for x in d.values()) / (len(d) - 1) / len(d))
     rng = random.Random(0); boots = []
-    for _ in range(2000):
-        pick = [rng.choice(scenes) for _ in scenes]
-        drawn = [rng.choice(ids) for _ in ids]      # recipes vary too: resample both, or the error comes out too small
-        w = [sum(pick.count(r) for r in evals[i]) for i in drawn]
-        tot = sum(w)
-        if tot: boots.append(sum(x * d[i] for x, i in zip(w, drawn)) / tot)
-    boots.sort(); mb = sum(boots) / len(boots); sb = math.sqrt(sum((x - mb) ** 2 for x in boots) / len(boots))
-    print(f"{name:8s} n {len(d):3d}  a {sum(A[i]['dE'] for i in ids) / len(d):.2f}  b {sum(B[i]['dE'] for i in ids) / len(d):.2f}  b-a {m:+.2f}  case ±{se:.2f}  two-way ±{sb:.2f}  {'REAL' if abs(m) > 2 * sb else 'noise'}")
+    if per:     # recipes and days (or scenes on val) drawn together; a day's own difference counts, not just its weight
+        cell = {i: [(sess.get(k, k), B[i]["per"][k] - A[i]["per"][k]) for k in A[i]["per"]] for i in ids}
+        groups = sorted({g for v in cell.values() for g, _ in v})
+        for _ in range(2000):
+            pick = [rng.choice(groups) for _ in groups]; n = {g: pick.count(g) for g in groups}
+            s = w = 0.0
+            for i in (rng.choice(ids) for _ in ids):
+                for g, x in cell[i]: s += n[g] * x; w += n[g]
+            if w: boots.append(s / w)
+    else:
+        for _ in range(2000):
+            pick = [rng.choice(scenes) for _ in scenes]
+            drawn = [rng.choice(ids) for _ in ids]
+            w = [sum(pick.count(r) for r in evals[i]) for i in drawn]
+            tot = sum(w)
+            if tot: boots.append(sum(x * d[i] for x, i in zip(w, drawn)) / tot)
+    mb = sum(boots) / len(boots); sb = math.sqrt(sum((x - mb) ** 2 for x in boots) / len(boots))
+    print(f"{name:8s} n {len(d):3d}  a {sum(A[i]['dE'] for i in ids) / len(d):.2f}  b {sum(B[i]['dE'] for i in ids) / len(d):.2f}  b-a {m:+.2f}  case ±{se:.2f}  two-way ±{sb:.2f}  {'REAL' if abs(m) > 2 * sb else 'noise'}{'' if per else ' (error understated)'}")
 line("all", list(A))
 line("colour", [i for i in A if not A[i]["mono"]])
 line("mono", [i for i in A if A[i]["mono"]])

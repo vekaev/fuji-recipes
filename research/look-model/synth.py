@@ -11,9 +11,10 @@ from encoder import targets, HEADS
 
 
 class Generator:
-    def __init__(self, model_path, dev, augment=True, pool="synth-recipes.json"):
+    def __init__(self, model_path, dev, augment=True, pool="synth-recipes.json", wide=False):
         self.dev = dev
         self.augment = augment
+        self.wide = wide       # more colourful scenes, and all scenes for DR200/400 recipes half the time
         self.model = proxy_mod.Proxy().to(dev)
         self.model.load_state_dict(torch.load(model_path, map_location=dev)); self.model.eval()
         scenes = [s for s in json.load(open(f"{DATA}/scenes.json")) if s["role"] == "train" and not common.bad_scene(s["raf"])]
@@ -37,6 +38,10 @@ class Generator:
         n = len(I)
         ev = torch.randn(n, device=self.dev) * 0.4
         raw = (raw * (2 ** ev)[:, None, None, None]).clamp(0, 1)
+        if self.wide:      # the owner's scenes are muted: colourfulness around each pixel's luma, so high chroma isn't read as a film
+            f = torch.exp(torch.empty(n, device=self.dev).uniform_(np.log(0.7), np.log(2.5)))[:, None, None, None]
+            y = (raw * torch.tensor([0.2126, 0.7152, 0.0722], device=self.dev)).sum(-1, keepdim=True)
+            raw = (y + f * (raw - y)).clamp(0, 1)
         flip = torch.rand(n, device=self.dev) < 0.5
         raw = torch.where(flip[:, None, None, None], raw.flip(2), raw)
         sc = sc.clone()
@@ -48,7 +53,10 @@ class Generator:
     def batch(self, n, k):
         recs = [self.recipe() for _ in range(n)]
         idx, rv = [], []
-        for s in recs:
+        for i, s in enumerate(recs):
+            if self.wide and s["dynamic_range"] != "DR100" and self.rng.random() < 0.5:
+                # On a DR100 shot the camera renders DR200/400 at DR100, so that is what the label says.
+                s = recs[i] = common.finish(dict(s, dynamic_range="DR100"))
             pool = self.dr400 if s["dynamic_range"] != "DR100" else range(len(self.scenes))
             idx.append(self.rng.sample(list(pool), k)); rv.append(common.recipe_vec(s))
         I = torch.tensor(idx, device=self.dev).reshape(-1)

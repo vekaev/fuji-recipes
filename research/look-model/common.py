@@ -91,7 +91,8 @@ def load_render(path):
 def load_photo(path):
     """Any photo as a reference: portraits turned sideways (the way the camera's previews and the decodes lie), cropped
     to 3:2, not squashed. Same output as load_render."""
-    im = Image.open(path).convert("RGB")
+    from PIL import ImageOps
+    im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
     if im.size == (640, 480): return load_render(path)
     if im.height > im.width: im = im.transpose(Image.ROTATE_270)
     w, h = im.size

@@ -23,4 +23,4 @@ c80a16d	3.45	0.25	6.41	0.42	40	open: within noise; round 3 is its two-seed check
 -	val2 lit 4.91	10/31	7.11	0.55	50	kept: reference	r4 plain, val2
 -	val2 lit 4.82	13/32	7.04	0.53	50	kept: reference	r4 spread, val2
 -	val2 lit 4.55	15/38	6.64	0.53	50	check: second seed of spread, within noise of r4 spread	r5 spread seed 1, val2
--	val2 lit 4.14	16/46	6.05	0.54	50	KEPT: first real gain, -0.68 ± 0.23 vs r4 spread, -0.41 ± 0.19 vs seed 1. Second seed due in round 6	r5 mid, val2 (DINOv2 middle-layer statistics)
+-	val2 lit 4.14	16/46	6.05	0.54	50	OPEN, not a proven gain: r4 and r5 saw different simulator scenes, and the same-architecture swing is as large (council R3-2); no gain on old val (4.95 vs 4.91)	r5 mid, val2 (DINOv2 middle-layer statistics)
