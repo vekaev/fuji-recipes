@@ -1,0 +1,135 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy", "pillow", "tifffile", "torch", "scikit-image", "timm", "safetensors"]
+# ///
+"""Recipe encoder on frozen DINOv2 features: knowing what a thing is (skin, sky, foliage) should separate colour cast and
+tone from scene content. Same outputs, loss, targets and decode as encoder.Encoder, so the answer means the same thing.
+
+uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--out dino1.pt]
+uv run research/look-model/dino.py predict --model dino1.pt[,more.pt] [--cnn encoder.pt,...] <case dir>   (the recipe JSON on the last line)
+
+Half the steps are camera renders, half are looks made by the proxy, as encoder.py --proxy. The checkpoint holds the
+backbone too (with its position embedding resized), so predict reads the case folder and that one file, no network.
+"""
+import json, os, sys, time, random
+import numpy as np
+import timm
+import torch, torch.nn as nn, torch.nn.functional as F
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
+from common import DATA, WBS
+import encoder as enc
+from encoder import HEADS, REG, arg, rgb_to_lab, histograms
+
+ARCH = "vit_small_patch14_dinov2.lvd142m"
+SIZE = (154, 224)   # 11 x 16 patches of 14 px
+PATCH = 14
+LR = 3e-4           # a transformer head: encoder.py's 1e-3 is for its CNN
+WARMUP = 200
+
+
+class Dino(nn.Module):
+    """Frozen ViT -> per patch: its token and its mean Lab -> 2 transformer layers -> pooled over patches, with the Lab
+    histograms -> averaged over the 2-3 photos -> Encoder's heads."""
+    def __init__(self, pretrained=False, d=192, keep=128):
+        super().__init__()
+        self.backbone = timm.create_model(ARCH, pretrained=pretrained, img_size=SIZE, num_classes=0)
+        self.backbone.eval()
+        for p in self.backbone.parameters(): p.requires_grad_(False)
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406])[None, :, None, None], persistent=False)
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225])[None, :, None, None], persistent=False)
+        self.register_buffer("lab_scale", torch.tensor([100.0, 128.0, 128.0]), persistent=False)
+        self.token = nn.Linear(self.backbone.embed_dim, keep)
+        self.join = nn.Linear(keep + 3, d)
+        layer = nn.TransformerEncoderLayer(d, 4, 2 * d, dropout=0.0, activation="gelu", batch_first=True, norm_first=True)
+        self.blocks = nn.TransformerEncoder(layer, 2, norm=nn.LayerNorm(d), enable_nested_tensor=False)
+        self.hist = nn.Sequential(nn.Linear(3 * 3 * 16, 256), nn.SiLU())
+        self.mix = nn.Sequential(nn.Linear(2 * d + 256, 384), nn.SiLU(), nn.Linear(384, 384), nn.SiLU())
+        self.heads = nn.ModuleDict({k: nn.Linear(384, n) for k, n in HEADS.items()})
+        self.reg = nn.Linear(384, len(REG))
+        self.shift = nn.Linear(384, 2 * len(WBS))
+
+    def head_parameters(self):
+        return [p for p in self.parameters() if p.requires_grad]
+
+    def embed(self, imgs):
+        """imgs (B, N, H, W, 3) sRGB 0..1 -> (B, 384)."""
+        B, N = imgs.shape[:2]
+        x = imgs.reshape(B * N, *imgs.shape[2:]).permute(0, 3, 1, 2).clamp(0, 1)
+        h = self.hist(histograms(rgb_to_lab(x)))
+        up = F.interpolate(x, SIZE, mode="bilinear", align_corners=False)
+        with torch.no_grad():
+            t = self.backbone.forward_features((up - self.mean) / self.std)[:, self.backbone.num_prefix_tokens:]
+            lab = F.avg_pool2d(rgb_to_lab(up), PATCH).flatten(2).transpose(1, 2) / self.lab_scale
+        p = self.blocks(self.join(torch.cat([self.token(t), lab], -1)))
+        f = torch.cat([p.mean(1), p.amax(1)], 1)
+        return self.mix(torch.cat([f, h], 1)).reshape(B, N, -1).mean(1)
+
+    read = enc.Encoder.read
+    forward = enc.Encoder.forward
+
+
+def load_groups():
+    """real_groups, again if a manifest's last line is half written by a render going on right now."""
+    for attempt in range(5):
+        try:
+            return enc.real_groups()
+        except json.JSONDecodeError:
+            print("a manifest is being written: reading again", flush=True); time.sleep(5)
+    return enc.real_groups()
+
+
+def train():
+    seed = int(arg("--seed", 0)); random.seed(seed); torch.manual_seed(seed); np.random.seed(seed)
+    dev = enc.dev
+    groups = load_groups()
+    print(f"{len(groups)} recipes to train on, {sum(len(g[1]) for g in groups)} renders", flush=True)
+    import synth
+    gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True)
+    for p in gen.model.parameters(): p.requires_grad_(False)
+    model = Dino(pretrained=True).to(dev)
+    params = model.head_parameters()
+    print(f"head {sum(p.numel() for p in params) / 1e6:.2f} M parameters, backbone frozen", flush=True)
+    opt = torch.optim.AdamW(params, LR, weight_decay=1e-4)
+    n = int(arg("--batch", 24))
+    minutes = float(arg("--minutes", 40)); t0 = time.time(); end = t0 + 60 * minutes; step = 0
+    out = f"{DATA}/models/{arg('--out', 'dino1.pt')}"
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    avg = None
+    while time.time() < end:
+        frac = (time.time() - t0) / (60 * minutes)
+        lr = LR * 0.5 * (1 + np.cos(np.pi * min(1, frac))) * min(1, (step + 1) / WARMUP)
+        for g in opt.param_groups: g["lr"] = lr
+        k = random.choice([2, 3])
+        imgs, cls, reg, mask = gen.batch(n, k) if step % 2 == 1 else enc.batch_real(groups, n, k)
+        logits, r, _ = model(imgs, wb=cls["wb"])
+        loss = enc.loss_fn((logits, r), cls, reg, mask)
+        opt.zero_grad(); loss.backward()
+        nn.utils.clip_grad_norm_(params, 5.0)
+        opt.step(); step += 1
+        avg = loss.item() if avg is None else 0.98 * avg + 0.02 * loss.item()
+        if step % 50 == 0 and step <= 200 or step % 500 == 0:
+            print(f"step {step} loss {avg:.3f} ({(time.time() - t0) / 60:.1f} min, {(time.time() - t0) / step:.3f} s/step)", flush=True)
+        if step % 1000 == 0:
+            torch.save(model.state_dict(), out)
+    torch.save(model.state_dict(), out)
+    print(f"saved {out} after {step} steps in {(time.time() - t0) / 60:.1f} min", flush=True)
+
+
+def predict():
+    """--model a.pt,b.pt, and optionally --cnn c.pt,d.pt: several encoders vote (predict.answer)."""
+    import predict as predict_mod
+    case = sys.argv[-1]
+    models = []
+    for name in arg("--model", "dino1.pt").split(","):
+        m = Dino().to(enc.dev)
+        m.load_state_dict(torch.load(f"{DATA}/models/{name}", map_location=enc.dev)); m.eval()
+        models.append(m)
+    if arg("--cnn"): models += predict_mod.load_models(arg("--cnn"))
+    refs = torch.tensor(predict_mod.load_refs(case))[None].to(enc.dev)
+    probs, reg = predict_mod.answer(models, refs)
+    print(json.dumps(enc.decode(probs, reg[0].cpu().numpy())))
+
+
+if __name__ == "__main__":
+    {"train": train, "predict": predict}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()

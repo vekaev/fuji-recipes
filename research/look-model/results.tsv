@@ -7,3 +7,4 @@ f1ec27c	3.93	0.19	7.24	0.42	30	?	r2 + proxy looks + look loss
 f1ec27c	3.59	0.25	6.76	0.44	0	?	r2 ensemble of 3 (real, synth, look)
 d677f68	3.70	0.26	6.95	0.40	30	?	r2 + proxy looks, seed 1
 d677f68	3.79	0.24	7.09	0.44	0	?	r2 ensemble synth seeds 0,1
+c80a16d	3.45	0.25	6.41	0.42	40	?	dino1 frozen DINOv2 + proxy looks
