@@ -35,6 +35,11 @@ the right film in 90%: choosing is what fails. The critic hurts real recipes (6.
 (5.42 vs 5.69): the encoder's prior is doing real work. Proxy on lit pixels: 3.5–3.7 on held sessions, so it can't judge
 close recipes.
 
+Real photos (wild, 7 cases, library samples, some reel frames): no better than neutral Provia (8.35-8.38 vs 8.12, ±1.9). On
+val2 (camera's own previews as examples) the same models reach 4.82 against 9.46. The gap between those is now the biggest
+open question. Unprocessing public JPEGs for the simulator failed its gate. As-shot WB matters a lot to the simulator:
+borrowed scene facts cost 6.4 on fixed WB modes, 3.1 on Auto.
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be

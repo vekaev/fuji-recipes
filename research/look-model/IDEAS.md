@@ -13,10 +13,10 @@ repo is public.
 - [x] 5. Colour constancy and white balance: separating the light's colour from a look's cast, without the RAW.
 - [x] 6. Stack Overflow, Cross Validated, Data Science SE, r/MachineLearning, Hacker News: regression to the mean, ordinal targets, mixed discrete and continuous outputs, losses that keep extremes.
 - [x] 7. Learning from a set of images: DeepSets, attention over photos, few-shot style encoders, style encoders from photo retouching (Exposure, Neural Preset, Deep Preset and what cites them).
-- [ ] 8. Metrics and perception: when two looks count as the same, just-noticeable differences, MS-SWD, cross-scene colour distances, metric learning for a look embedding.
-- [ ] 9. Fujifilm internals: measured tone curves and film simulation LUTs, how Highlight, Shadow, DR, Clarity and Color Chrome work, measuring them with test charts rendered on the camera.
-- [ ] 10. Data: more scene variety without more shooting. Public X-Trans RAF samples, domain randomisation, active learning (which renders teach the most), hard-example mining.
-- [ ] 11. Analysis by synthesis: search over candidates with a learned critic, ranking recipes, neural LUTs fitted to examples and then matched to the camera's settings.
+- [x] 8. Metrics and perception: when two looks count as the same, just-noticeable differences, MS-SWD, cross-scene colour distances, metric learning for a look embedding.
+- [x] 9. Fujifilm internals: measured tone curves and film simulation LUTs, how Highlight, Shadow, DR, Clarity and Color Chrome work, measuring them with test charts rendered on the camera.
+- [x] 10. Data: more scene variety without more shooting. Public X-Trans RAF samples, domain randomisation, active learning (which renders teach the most), hard-example mining.
+- [x] 11. Analysis by synthesis: search over candidates with a learned critic, ranking recipes, neural LUTs fitted to examples and then matched to the camera's settings.
 - [ ] 12. Apps that do this today (Color Pal, ToneChef, recipe-detector, Fuji Pic and others): what they claim, what users say about the results, what they get wrong.
 - [ ] 13. Real recipe statistics: which film, WB and shift combinations published recipes actually use (Fuji X Weekly app filters, recipe sites), as a joint prior or mixture weights, and their sample photos as extra validation scenes.
 - [ ] 14. Candidate selection that never regresses: RetouchLLM-style propose, score against the example set, keep the incumbent unless beaten; and content-matched retrieval of library renders (RefRetouch) as the scene/look split.
@@ -33,6 +33,13 @@ repo is public.
 
 - [ ] 22. Which backbone layer carries colour and tone: layer-wise linear probes of each setting on frozen DINOv2 (and CLIP / SigLIP), per-channel statistics of mid-level tokens, and whether adapting the last blocks (LoRA) helps with only ~6 sessions.
 - [ ] 23. Model selection with few domains: leave-one-session-out folds as the selection and early-stopping rule, since val is mostly one session.
+- [ ] 24. The owner as the chooser's teacher: his "which candidate is closer to the reference" picks on camera renders as labels to validate (and later train) the candidate chooser, since the metric, not the pool, is what fails.
+- [ ] 25. Is the camera's render global? Same patch alone vs inside different surrounds (and a chart vs a natural scene) decides whether any LUT/curve model can reach below the proxy's 3.5. Needs one RAF with its CFA data overwritten in place (header offsets: libopenraw's RAF page).
+- [ ] 26. Hue-gated lightness signatures: within-image slope of L against chroma per hue sector, as film / Color Chrome / FX Blue features that need no cross-scene reference.
+
+- [ ] 27. A learned unprocessor matched to the X-E5: an unpaired or cycle-consistent net (web JPEG statistics to the owner's neutral camera renders) instead of a fixed inverse curve, judged by the round trip on held-out owner scenes.
+- [ ] 28. De-render, then fit: a net that maps an example to its estimated neutral render with per-pixel uncertainty, then a scene-free global colour transform fitted example against estimate (Filter Style Transfer's defilterize-then-fit, Yim et al. ECCV 2020), used as features or as a nearest-neighbour chooser among camera-render transforms.
+- [ ] 29. Wild calibration of the encoder (RoPE-style): a few dozen Commons sessions with EXIF recipes (split by photographer) to fine-tune only an embedding adapter and tune a transport-weighted vote over the camera-render bank; today the wild set is 7 cases and 10 downloaded images, evaluation only.
 
 New angles go at the end. An agent adds one or two if its reading points somewhere unexplored.
 
@@ -199,3 +206,73 @@ Ideas:
 1. **Mid-layer statistics.** Take hidden states of DINOv2 from a few middle layers (not just the last), add per-channel mean and std over patches per photo (AdaIN-style) next to the current tokens. Frozen backbone, no new data. Could help because the last layer is trained to ignore colour and tone.
 2. **Contrast over recipes, scene as the hard negative.** Auxiliary loss on the set embedding: positives are sets with the same recipe from different sessions; negatives are sets of the same scenes under different recipes; weight by how far apart the renders are (camera or proxy ΔE), so near-equal recipes are not pushed apart (Rank-N-Contrast idea). The scene is then the shortcut to avoid. Risk: Deep Preset's mixed ablation.
 3. **Select by session-held-out folds.** Train 6 folds, hold one session out each, choose epochs, loss weights and the pooling variant on their mean. Val is 10 of 12 from one session, so a val gain may be one session's.
+
+### Angle 8: Metrics and perception (2026-11-06)
+
+**Read in full:** [MS-SWD, He et al., ECCV 2024](https://arxiv.org/html/2407.10181v1) (HTML version). Abstract or search snippet only (flagged): [Johnson and Fairchild 2003](https://scilit.com/publications/c6e252b60a5632c204050afdcf4c87ad), [Aldaba et al. 2006](https://www.cambridge.org/core/journals/visual-neuroscience/article/visual-sensitivity-to-color-errors-in-images-of-natural-scenes/D5109E53ECB9C49C90C45B7C5CD92513), [Mantiuk et al. 2012](https://diglib.eg.org/handle/10.1111/v31i8pp2478-2491), [Pérez-Ortiz et al. 2019](https://www.cl.cam.ac.uk/research/rainbow/projects/unified_quality_scale/); the two PDFs were too big to fetch.
+
+**Found**
+- No published ΔE00 "same look" threshold for natural images. Patch rules (about 1 = just noticeable, 2–3 = acceptable) don't transfer. The one natural-scene study found about 2.2 ΔE*ab to tell images apart, varying widely by image in CIELAB but little in S-CIELAB (spatial filtering first). So any threshold is image-dependent; our 4× box shrink already acts as a crude spatial filter.
+- MS-SWD (training-free, 256 px, 128 projections) has no cross-scene test and no threshold. On aligned pairs plain per-pixel CIEDE2000 beats it (PLCC .83 vs .78); it wins only when pairs are misaligned. Both have STRESS near 30, so neither is precise. Our same-scene pairs are aligned: no reason to switch the score. It could matter only for a cross-scene look distance.
+- Skin: one thesis (search snippet, unverified) puts acceptable skin shifts near 1.5–2.3 ΔE, a* much stricter than L*. A lit-pixel mean dilutes that. Memory colours (sky, foliage): found nothing quantitative.
+- Pairwise forced choice is the most accurate and cheapest subjective method; one unit of JOD is 75% preference.
+
+**Blind test, one person (about 25 minutes, two sittings)**
+1. Pairs (72): same scene, two camera renders at the 640 px size scored. Lit-ΔE levels 0 (12 catch pairs), 1, 2, 3, 4, 6, 8, from three kinds (WB shift, tone/film, local colour) over four scenes (skin, foliage/sky, indoor, grey). Random sides, no scores shown. Answer: same look / slightly different / clearly different. Fit a logistic on ΔE; read "same" at 50% and 75%, with a bootstrap interval.
+2. Triplets (40): reference plus two candidates at different ΔE; pick the closer. Shows whether ΔE order matches his order.
+
+**Ideas**
+1. Replace match3/match5 by P(same look) from that fit; then fit a small ordinal model on his answers with lit mean, p90, mean Δa/Δb (global cast), ΔL, skin-mask ΔE. Keep any feature that beats lit mean alone.
+2. Per-case worst-feature report: log p90 and signed global cast next to the mean, so a good mean with a visibly wrong cast is seen.
+
+### Angle 9: Fujifilm internals (2026-11-06)
+
+Nobody has published measured Highlight, Shadow, DR, Clarity or Color Chrome curves; searches found only descriptions. Our camera is the only instrument. What the descriptions say:
+
+- DR200/400 are real underexposure (1 / 2 stops, minimum ISO 250 / 500 on the X-E5) plus a shadow-weighted lift in the JPEG engine ([Peltier](https://www.jmpeltier.com/fujifilm-dynamic-range-settings)). A reverse-engineering from raw against JPEG on an X-H2S puts Provia DR100 clipping near +3.2 stops over grey, DR400 near +5.2 with a long soft shoulder ([Fuji Rumors](https://www.fujirumors.com/?p=143525)). So DR is a highlight shoulder of the curve, not a global change.
+- Highlight and Shadow act on the right and left half of the histogram only, gently in the mids and hard at the ends ([Peltier](https://www.jmpeltier.com/fujifilm-highlight-shadow-tones/)); how strong they look depends on the film's own contrast and on where the scene's pixels sit. Anecdote: DR400 with both at -2 resembles DR-P Weak. This is why DR vs highlight is hard to tell apart.
+- Color Chrome: darkens saturated reds, yellows, greens; FX Blue darkens saturated blue, near nothing on B&W ([Fujifilm](https://fujifilm-x.com/en-gb/learning-centre/color-chrome-and-film-grain-effects), [pixls thread](https://discuss.pixls.us/t/what-is-color-chrome-effect-and-how-to-achieve-it/18760): a lightness-vs-chroma drop per hue). Clarity: midtone local contrast ([Fuji X Weekly](https://fujixweekly.com/2026/04/05/what-does-clarity-actually-do/)).
+- Caution: pixls users say recent Fuji bodies are not just a LUT (grain depends on luminance, hue/saturation changes in highlights and shadows) ([thread](https://discuss.pixls.us/t/or-why-simulating-different-films-might-not-be-as-easy-as-you-think/19817)). Unmeasured.
+- RAF layout is documented: big-endian header with CFA offset and length ([libopenraw](https://wiki.freedesktop.org/libopenraw/Fuji_RAF)), so overwriting pixel data in place is plausible.
+
+**Ideas**
+1. **Chart RAF, test globality first.** Overwrite an owner's uncompressed RAF's CFA with a grey ramp and colour patches (same length, header untouched), render it across the settings. Step zero: one patch alone vs. inside different surrounds and vs. a natural scene. If equal, fit per film a 3D LUT and per setting a 1D curve (shadow/highlight splines, DR shoulder, chroma-gated lightness for Color Chrome / FX Blue) in a few hundred renders. That is an exact structured simulator for the global part and could replace or pretrain the 3.5 ΔE proxy. If not equal, we know the bound.
+2. **DR via header.** Same chart pixels with the DR tag in the header changed (if the camera honours it) separates the lift curve from the underexposure; otherwise use two real DR100 / DR400 shots of the same scene.
+3. **Soft labels from curve distance.** With measured curves, compute the distance between settings (DR400+highlight -2 vs DR-P-like looks) and train shadow / highlight / DR heads on that distance, not on the grid step. Could stop the shrink to the middle where settings are near-equivalent.
+
+### Angle 10: Scene variety (2026-11-06)
+
+Licence pages and Brooks et al. read; nothing downloaded. Disk: keep sources as ~640 px JPEGs and unprocess on the fly (a 16-bit TIFF is ~1.6 MB a scene).
+
+| Source | Size | Licence | Ship a model trained on it? |
+|---|---|---|---|
+| [Open Images V7](https://storage.googleapis.com/openimages/web/factsfigures_v7.html) | 41,620 val, 125,436 test, ~9M train; per-image licence and author in the [metadata](https://storage.googleapis.com/openimages/web/download_v7.html); GB per split not listed | images CC BY 2.0 (Google doesn't vouch per image), labels CC BY 4.0 | Likely; keep the licence list, filter to what the metadata says |
+| COCO | per-image licence id in the JSON (CC BY, BY-SA and BY-NC-SA seen second-hand); terms page unreadable | labels CC BY 4.0, photos Flickr's | Only ids without NC/ND; counts not verified |
+| [Unsplash Lite](https://github.com/unsplash/datasets) | 25,000 photos, URLs and metadata (~1 GB) | its TERMS.md: train models "for internal business purposes", no sharing the data, delete on a dispute, indemnity for model claims (Full: non-commercial) | Grey: public weights aren't "internal"; experiments only until asked. Photos are graded, too |
+| [PD12M](https://huggingface.co/datasets/Spawning/PD12M) | 12.4M, metadata ~40 GB, images on S3 | CDLA-Permissive-2.0, all CC0 / public domain | Safest; mostly museum scans, filter by `source` |
+| Places365 | server refused | - | not reached |
+| Flickr CC | per photo | API terms bar commercial use | skip |
+
+Never commit images (public repo); keep ID lists.
+
+**Unprocess.** Brooks et al. ([arXiv 1811.11127](https://arxiv.org/abs/1811.11127)) use smoothstep and gamma 2.2, a random camera matrix, and say local tone mapping isn't modelled. We can do better: 530 owner scenes have the Mac decode and the camera's neutral render, so fit the inverse of the X-E5's own render (monotone per-channel curve plus 3x3) and treat web JPEGs as such renders. Errors: clipped highlights have no headroom ([Nguyen and Brown](https://www.eecs.yorku.ca/~mbrown/pdf/cvpr2016_raw_reconstruction.pdf)), so DR100 only; sRGB clips saturated colours; phone JPEGs have local tone and no noise. Gate, no camera needed: unprocess the owner's neutral renders, send true decode and unprocessed one through the proxy with 100 recipes; the gap is the cost, and it must sit well below 3.5.
+
+**Scene facts.** A web JPEG is already white-balanced, so the input equals a decode at as-shot WB and temperature/tint are only metadata; they matter for fixed-WB looks (Auto neutralises). Draw temperature, tint, baseline exposure and ISO jointly from the 530 owner scenes, conditioned on a scene class (day, indoor, night) and the JPEG's gray-world warmth, so Auto stays honest.
+
+**Ideas**
+1. **Pseudo-RAF labels.** Re-mosaic an unprocessed image into the X-Trans pattern and write it into an owner RAF (angle 25's header trick): the camera renders true labels for chosen synthetic scenes (83 MB per upload, transient) and measures unprocessing error directly.
+2. **Choose scenes, then mine.** k-center on scene_vec plus DINO embeddings against the owner set picks gaps (night, tungsten, saturated); then keep scenes where proxy ensemble members disagree most.
+
+### Angle 11: Analysis by synthesis (2026-11-06)
+
+Read in full or near full: [CanonCGT, arXiv 2606.01638](https://arxiv.org/html/2606.01638) (first 100k characters), [Filter Style Transfer, ECCV 2020](https://ar5iv.labs.arxiv.org/html/2007.07925), [RoPE, arXiv 2405.08719](https://arxiv.org/html/2405.08719v2) (first 100k). Search snippets only: [Robust NPE](https://ar5iv.labs.arxiv.org/html/2210.06564), color-transfer-by-optimal-transport pages, [unpaired smartphone ISP](https://openaccess.thecvf.com/content/CVPR2025W/MAI/html/Arhire_Learned_Lightweight_Smartphone_ISP_with_Unpaired_Data_CVPRW_2025_paper.html).
+
+- Plain distribution or transport matching between images of different scenes has no content correspondence, so it moves scene colour along with look; the OT colour-transfer literature I found works on same-scene pairs. No paper fits a colour transform between content-free image sets and reports a cross-scene number, so nothing there replaces the critic as it is.
+- CanonCGT (a "canonical" neutral pivot, then a LUT to the reference's grade) is scored on same-image regions only; its cross-content quality is a 25-person user study, and it tested no compression or unknown-source references. Its numbers don't tell us how cross-scene looks transfer.
+- Filter Style Transfer is the one method that estimates a global transform across content: a net undoes the filter from the reference alone (trained on COCO with 26 filters), with a per-pixel uncertainty from class-mean plus deviation, then a regularised, uncertainty-weighted polynomial colour fit between the estimate and the reference. 18 held-out filters: dE00 6.15; 17 unseen real-app filters: about 5.9. Only 100 images and qualitative real photos.
+- RoPE fixes a simulator-to-reality gap with a labelled real calibration set: fine-tune the embedding, then couple real observations to simulated ones by semi-balanced transport and mix their posteriors. The transport step mattered most in its ablation.
+
+Ideas
+1. **De-render then fit (angle 28).** Train a net on our camera pairs (render of any recipe to the same scene's neutral, plus uncertainty), fit a per-channel tone curve and 3x3 matrix between each example and its estimate, and use that transform (scene cancelled by construction) as encoder input or to pick among training transforms by nearest neighbour. Could lower the score since the chooser then compares aligned pixels, not scenes; augment with JPEG, resize, overlays inside the net only.
+2. **Wild calibration (angle 29).** Fetch dozens more Commons sessions (split by photographer), fine-tune an embedding adapter on half, and replace the argmin by a transport-weighted vote over camera-render embeddings. Could lower it because the 4.8 vs 8.4 gap is a domain gap that only wild labels measure and shrink.
+3. **Match the channel (cheap).** Apply each example file's own quantisation, size and chroma subsampling to training references and candidate renders, and convert any ICC profile to sRGB: `common.load_photo` ignores embedded profiles, though none of the 10 downloaded wild files carries one, so check on the full pool first.
