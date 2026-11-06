@@ -11,3 +11,7 @@ c80a16d	3.45	0.25	6.41	0.42	40	open: within noise; round 3 is its two-seed check
 33f80f3	-	-	-	-	16	discarded: stopped, predated the council fixes	r3 DINOv2 two seeds on all renders
 -	held 3.71	-	-	-	25	discarded: no gain over the next line, the fingerprint theory isn't supported	proxy all scene facts, held lit (val lit 3.39)
 -	held 3.71	-	-	-	25	discarded: same	proxy metadata only, held lit (val lit 3.35)
+-	lit 5.73	4/22	7.83	0.45	30	kept: reference on the new measure	r2 + proxy looks (rescored, lit; match3/match5)
+-	lit 5.16	8/29	7.01	0.42	40	open: best so far, within noise vs r2	dino1 (lit; match3/match5)
+-	lit 6.39	3/11	8.63	0.45	50	discarded: real loss vs dino1, +1.23 ± 0.44	critic1 proxy only (lit)
+-	lit 5.86	4/21	8.06	0.40	50	discarded: no gain vs dino1, +0.70 ± 0.41; real recipes 6.25 vs 4.70, random 5.42 vs 5.69	critic1 camera 8 (lit)

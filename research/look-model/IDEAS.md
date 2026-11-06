@@ -10,9 +10,9 @@ repo is public.
 - [x] 2. Papers: estimating photo-finishing or ISP parameters from the output image alone, 2022–2026 (arXiv, CVPR, ICCV, SIGGRAPH), especially across different scenes.
 - [x] 3. GitHub: differentiable ISPs, camera proxies, LUT extraction, Fujifilm simulation and recipe tools. Code or tricks worth borrowing.
 - [x] 4. Simulation-based and amortised inference: posteriors from a simulator, normalizing flows, mixture density networks, MCMC through a differentiable simulator. Beating shrinkage to the middle on ambiguous settings.
-- [ ] 5. Colour constancy and white balance: separating the light's colour from a look's cast, without the RAW.
-- [ ] 6. Stack Overflow, Cross Validated, Data Science SE, r/MachineLearning, Hacker News: regression to the mean, ordinal targets, mixed discrete and continuous outputs, losses that keep extremes.
-- [ ] 7. Learning from a set of images: DeepSets, attention over photos, few-shot style encoders, style encoders from photo retouching (Exposure, Neural Preset, Deep Preset and what cites them).
+- [x] 5. Colour constancy and white balance: separating the light's colour from a look's cast, without the RAW.
+- [x] 6. Stack Overflow, Cross Validated, Data Science SE, r/MachineLearning, Hacker News: regression to the mean, ordinal targets, mixed discrete and continuous outputs, losses that keep extremes.
+- [x] 7. Learning from a set of images: DeepSets, attention over photos, few-shot style encoders, style encoders from photo retouching (Exposure, Neural Preset, Deep Preset and what cites them).
 - [ ] 8. Metrics and perception: when two looks count as the same, just-noticeable differences, MS-SWD, cross-scene colour distances, metric learning for a look embedding.
 - [ ] 9. Fujifilm internals: measured tone curves and film simulation LUTs, how Highlight, Shadow, DR, Clarity and Color Chrome work, measuring them with test charts rendered on the camera.
 - [ ] 10. Data: more scene variety without more shooting. Public X-Trans RAF samples, domain randomisation, active learning (which renders teach the most), hard-example mining.
@@ -25,6 +25,14 @@ repo is public.
 - [ ] 16. Structured colour stages for a recipe-conditioned proxy: tone curve + chroma LUT + luma-guided local coefficients, with hypernetwork conditioning (read the Modular Neural ISP paper itself, arXiv 2512.08564).
 - [ ] 17. Decision-theoretic training: loss as expected render ΔE (proxy) under the model's own samples instead of per-setting loss; ordinal/cumulative-link heads for shadow, highlight, shift; measure which recipe pairs the camera renders as equal and use those as label equivalence classes.
 - [ ] 18. Conformal or SBC-based calibration of the recipe posterior, to pick per setting between answering and abstaining (copying the neutral value).
+
+- [ ] 19. Set-level statistics across the 2–3 photos: spread (not only mean) of per-photo cast and tone, to tell a fixed WB mode (cast follows the scene light) from Auto (cast neutralised), and an auxiliary head for the scene's own light (RAW temperature/tint, known on train scenes).
+
+- [ ] 20. Critic selection under noise: pessimism (ensemble worst case or lower confidence bound), a candidate-typicality error model, and score interpolation with the encoder's own likelihood, tested as "never beat the incumbent unless by a margin".
+- [ ] 21. Input-noise attenuation: the shrinkage may come from noisy inputs (scene content in the histograms), not from the loss; latent-variable or errors-in-variables training.
+
+- [ ] 22. Which backbone layer carries colour and tone: layer-wise linear probes of each setting on frozen DINOv2 (and CLIP / SigLIP), per-channel statistics of mid-level tokens, and whether adapting the last blocks (LoRA) helps with only ~6 sessions.
+- [ ] 23. Model selection with few domains: leave-one-session-out folds as the selection and early-stopping rule, since val is mostly one session.
 
 New angles go at the end. An agent adds one or two if its reading points somewhere unexplored.
 
@@ -150,3 +158,44 @@ Ideas:
 1. **Mixed posterior head plus MBR in render space.** Replace regression heads by autoregressive categorical heads (film, WB mode, DR) and a flow-matching or mixture head for the continuous settings. Draw about 32 recipes, render each on 4 scenes through the proxy, pick the sample with least mean lit ΔE00 against the others. Differs from the earlier medoid note: samples come from a trained spread, and equivalent pairs (WB mode and shift, DR vs highlight) cost nothing against each other because the loss is in renders, so they stop splitting the vote. Extremes survive as a sample.
 2. **Proxy-gap augmentation, RNPE-style.** Measure camera minus proxy residuals on held pairs, and add resampled residual fields to proxy renders in training, plus a share of real camera renders. The encoder then learns that 2-3 ΔE is nuisance, and proxy looks stop being a cleaner domain than the test photos.
 3. **Calibration check before building.** Run simulation-based calibration on val: rank of the truth among posterior samples per setting. Shrinkage shows as a hump in the rank histogram; it tells which settings (highlight, Kelvin) need a spread head and which are truly unidentifiable.
+
+### Angle 5: Colour constancy (2026-11-05)
+
+Read in HTML body: [C5, cross-camera colour constancy](https://arxiv.org/abs/2011.11890) (ICCV 2021) and [Deep White-Balance Editing](https://arxiv.org/abs/2004.01354) (CVPR 2020). Search snippets only: [Gray Pixels](https://arxiv.org/abs/1803.08326), the Berkeley [ratio method](https://www2.eecs.berkeley.edu/Pubs/TechRpts/2011/EECS-2011-23.html) for several images of different scenes under one light.
+
+- Colour constancy works on log-chroma 2D histograms because a white-balance gain becomes a plain translation there; C5 reads that with convolutions and a soft-argmax. Our encoder keeps only separate 1D L/a/b histograms, which lose the joint a-b shape.
+- C5 feeds 8 extra unlabelled images from the same camera, one branch each, max-pooled across branches after each block (order-free). Without extras 2.60 mean angular error, with six 1.87 (Cube+). Extras from another camera hurt (2.97). It is the closest published match to "2–3 photos, one shared look", but in C5 the extras fix the camera, not the scene light.
+- Rendered-sRGB WB correction needs nonlinear colour mapping (polynomial fits, nets trained on 65k wrongly-rendered pairs); strong casts stay hard. Gray-pixel methods assume linear data, so sRGB must be linearised first.
+- Nobody solves cast-vs-light from rendered images alone. Our setting differs: the camera's cast depends on the mode. Auto neutralises the light, fixed modes follow it.
+
+Ideas:
+1. **Cross-photo spread as a feature.** `embed` takes a mean over photos, which erases how much the cast varies between photos. Compute per-photo cast (a/b of near-neutral pixels, per luminance band), then pass mean and std (or attention) across photos into the WB head. Low spread suggests Auto (or a shift on Auto); high spread tracking scene light suggests a fixed mode. Could lower the WB error, which was worth 0.33.
+2. **Log-chroma map input.** Add a 2D log-chroma (log g/r, log g/b) histogram per luminance band, translation-equivariant conv, soft-argmax readout for the shift heads; combine photos by summing per-photo log-heatmaps (a shared cast multiplies likelihoods) instead of averaging embeddings. Data unchanged; the shift becomes a coordinate, so Kelvin 8300 reading 6600 may shrink less.
+3. **Auxiliary scene-light head.** Train scenes have RAW temperature and tint. Predict them from each rendered photo as an extra loss, so the net separates "scene light" from "setting cast"; the WB head reads the difference. Cheap, labels exist; check on the oracle-WB gap.
+
+### Angle 6: Forums on shrinkage and mixed outputs (2026-11-06)
+
+Reading: Stack Exchange search was poor (few relevant threads; one popular Cross Validated answer on a network that predicts the mean says only "too little capacity", no numbers). Hacker News gave nothing. Most useful material came from papers that practitioners cite. Forum claims here are opinions; the papers below show numbers.
+
+- **Shrinkage from noisy inputs** ([Ting 2024](https://arxiv.org/pdf/2412.05806), [part II](https://arxiv.org/pdf/2512.23138)): when the inputs carry measurement noise, regressors compress the range of predictions (high comes out low), and more data or L2 changes nothing. The fix is to treat true inputs as latent variables. Here the "noise" is scene content in the histograms. Not a published fit for our case; an analogy.
+- **Critic worse than its base is the optimizer's curse**: picking the best of many noisy scores selects the errors ([toy model](https://titotal.substack.com/p/six-experiments-with-a-simple-optimizers)). In best-of-n with learned rewards the cure is pessimism: worst-case or uncertainty-weighted scores over an ensemble ([Coste et al.](https://arxiv.org/pdf/2310.02743), up to 70% better best-of-n), and an error model that lowers scores of atypical candidates ([Yu et al., ICLR 2026](https://www.iclr.cc/virtual/2026/poster/10010666)). Offline model-based optimization says the same: surrogates overrate inputs away from the data ([COMs](https://ar5iv.labs.arxiv.org/html/2107.06882)); ranking losses are reported more robust than pointwise regression ([review](https://arxiv.org/pdf/2503.17286)).
+- Rerankers are commonly blended with the first stage by a weight alpha (see [HYRR](https://deepai.org/publication/hyrr-hybrid-infused-reranking-for-passage-retrieval)). Found nothing on regret-aware "keep the incumbent".
+
+Ideas:
+1. **Pessimistic, anchored selection.** Train 3-5 critics (seeds, or held-out-session folds); score = mean minus k times std, plus a weight on the encoder's own log-likelihood or distance to its first guess; choose k and the weight on the critic's held-out sessions, with a fallback to the encoder unless the margin exceeds the critic's held-out regret. Changes only the selection step. It targets 6.44 vs 3.83 directly: the pool's 1.55 is probably reached through a few false winners.
+2. **Critic calibration on camera pairs.** Measure critic error on real camera renders versus proxy pairs as a function of how far a candidate sits from the encoder's guess; if error grows with distance, restrict the pool to a trust region (a radius that widens with measured accuracy). Data: camera renders already exist.
+3. **Stretch check on val-free data.** Fit slope of truth on prediction per setting from held train sessions (calibration slope). If below 1 on highlight, shadow and Kelvin, stretch only those, then check lit ΔE; the loss is in render space, so stretching can help where the true posterior is bimodal. No forum evidence it reduces error; test it cheaply.
+
+### Angle 7: Learning from image sets (2026-11-06)
+
+Read in full or near full: [Deep Preset](https://ar5iv.arxiv.org/html/2007.10701) (ar5iv), [Neural Preset](https://arxiv.org/html/2303.13511v2), [CSD](https://arxiv.org/html/2404.01292v1), [RefRetouch](https://arxiv.org/abs/2602.17044) (first 100k characters). Abstract only: [Rank-N-Contrast](https://arxiv.org/abs/2210.01189), [DomainBed](https://arxiv.org/abs/2007.01434), [Splicing ViT Features](https://arxiv.org/abs/2201.00424), [Exposure](https://arxiv.org/abs/1709.09602).
+
+- Everyone who learns a look from references gets scene invariance from how pairs are built, not from the architecture: Deep Preset pulls embeddings of two photos given the same preset together, Neural Preset forces two recolourings of one image to a shared normalised form, CSD treats images sharing a style tag as positives and refuses colour augmentation. Evidence is thin: Deep Preset's pull-together loss helped the renders but made preset prediction worse in its own ablation, and Neural Preset reports no numbers for its consistency loss.
+- RefRetouch: a strong encoder plus a per-pixel colour decoder that cannot see space; a frozen encoder scored far below an adapted one (23.4 vs 32.4 PSNR); averaging all references was worse than the 3 closest in content (22.0 vs 22.9). Different task (pixel output, thousands of presets), so only a hint.
+- DomainBed: with fair tuning, plain ERM matched every domain-generalisation method. Expect little from adversarial or invariance penalties across our 6 sessions.
+- `dino.py` reads only the last layer's tokens. Style and tone are classically low-level statistics, so mid-layers are unexplored here.
+
+Ideas:
+1. **Mid-layer statistics.** Take hidden states of DINOv2 from a few middle layers (not just the last), add per-channel mean and std over patches per photo (AdaIN-style) next to the current tokens. Frozen backbone, no new data. Could help because the last layer is trained to ignore colour and tone.
+2. **Contrast over recipes, scene as the hard negative.** Auxiliary loss on the set embedding: positives are sets with the same recipe from different sessions; negatives are sets of the same scenes under different recipes; weight by how far apart the renders are (camera or proxy ΔE), so near-equal recipes are not pushed apart (Rank-N-Contrast idea). The scene is then the shortcut to avoid. Risk: Deep Preset's mixed ablation.
+3. **Select by session-held-out folds.** Train 6 folds, hold one session out each, choose epochs, loss weights and the pooling variant on their mean. Val is 10 of 12 from one session, so a val gain may be one session's.

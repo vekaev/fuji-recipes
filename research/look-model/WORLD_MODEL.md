@@ -29,6 +29,12 @@ helps when the models differ). Proxy 2.32 on val scenes (from 3.3) after scene-b
 Attribution from the 3.72 model, truth swapped in: WB saves 0.33, film 0.47, tone 0.39, the rest 0.49. No single setting
 dominates. Answers shrink to the middle: highlight 3.5 reads 0, shadow 3.5 reads 0.5, Kelvin 8300 reads 6600.
 
+On lit pixels (`score2.py`): r2 encoder 5.73, dino1 5.16, critic ranking 6.39, critic with the top 8 checked on the camera
+5.86. The candidate pool holds much better answers than anyone picks (1.55 vs the first guess's 3.83 on held sessions), and
+the right film in 90%: choosing is what fails. The critic hurts real recipes (6.25 vs 4.70) and barely helps random ones
+(5.42 vs 5.69): the encoder's prior is doing real work. Proxy on lit pixels: 3.5–3.7 on held sessions, so it can't judge
+close recipes.
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be
