@@ -16,18 +16,17 @@ class Generator:
         self.augment = augment
         self.model = proxy_mod.Proxy().to(dev)
         self.model.load_state_dict(torch.load(model_path, map_location=dev)); self.model.eval()
-        scenes = [s for s in json.load(open(f"{DATA}/scenes.json")) if s["role"] == "train"]
+        scenes = [s for s in json.load(open(f"{DATA}/scenes.json")) if s["role"] == "train" and not common.bad_scene(s["raf"])]
         self.scenes = scenes
         self.R = torch.tensor(np.stack([common.load_raw(s["raf"]) for s in scenes])).to(dev)
         self.S = torch.tensor(np.stack([common.scene_vec(common.load_raw(s["raf"]), common.raf_meta(s["raf"])) for s in scenes])).to(dev)
         self.dr400 = [i for i, s in enumerate(scenes) if s["dr"] >= 400]
-        split = json.load(open(f"{DATA}/library-split.json"))
-        self.pool = [s for a, s in recipe_mod.library() if a in set(split["train_pool"])]
+        # A frozen pool made by jobs.py pool: none within 4 steps of a val or test recipe.
+        self.pool = json.load(open(f"{DATA}/synth-recipes.json"))
         self.rng = random.Random(12345)
 
     def recipe(self):
-        r = self.rng
-        return recipe_mod.perturb(r, r.choice(self.pool)) if self.pool and r.random() < 0.5 else recipe_mod.random_recipe(r)
+        return self.rng.choice(self.pool)
 
     def scene_batch(self, I):
         """The raw scenes and their facts, changed a little so the encoder can't memorise them: exposure, mirror.

@@ -70,7 +70,7 @@ def dataset(manifests, jobs_files, only_train=True):
             if not m.get("jpeg"): continue
             j = jobs[m["line"]]
             if allowed is not None and j["raf"] not in allowed: continue    # a scene since moved to val / test
-            if j.get("recipe_id") in banned: continue
+            if j.get("recipe_id") in banned or common.bad_scene(j["raf"]): continue
             stem = os.path.splitext(os.path.basename(j["raf"]))[0]
             if not os.path.exists(f"{DATA}/raw/{stem}.tiff"): continue
             items.append((j["raf"], j["settings"], m["jpeg"]))

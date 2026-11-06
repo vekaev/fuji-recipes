@@ -28,6 +28,18 @@ def banned_ids():
     return set(json.load(open(path))) if os.path.exists(path) else set()
 
 
+def bad_scene(raf):
+    """Train scenes that teach nothing or teach wrong: the decode doesn't line up with the render, or nearly black."""
+    global _bad
+    if _bad is None:
+        path = f"{DATA}/train-bad-scenes.json"
+        _bad = set(json.load(open(path))) if os.path.exists(path) else set()
+    return os.path.splitext(os.path.basename(raf))[0] in _bad
+
+
+_bad = None
+
+
 def recipe_vec(s):
     v = []
     f = s["film"]
@@ -73,6 +85,20 @@ def finish(s):
 def load_render(path):
     im = Image.open(path).convert("RGB")
     if im.size == (640, 480): im = im.crop((0, 27, 640, 453))
+    return np.asarray(im.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
+
+
+def load_photo(path):
+    """Any photo as a reference: portraits turned sideways (the way the camera's previews and the decodes lie), cropped
+    to 3:2, not squashed. Same output as load_render."""
+    im = Image.open(path).convert("RGB")
+    if im.size == (640, 480): return load_render(path)
+    if im.height > im.width: im = im.transpose(Image.ROTATE_270)
+    w, h = im.size
+    if w / h > 1.5:
+        c = int(h * 1.5); im = im.crop(((w - c) // 2, 0, (w - c) // 2 + c, h))
+    else:
+        c = int(w / 1.5); im = im.crop((0, (h - c) // 2, w, (h - c) // 2 + c))
     return np.asarray(im.resize((W, H), Image.BOX), dtype=np.float32) / 255.0
 
 

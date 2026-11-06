@@ -26,7 +26,7 @@ def arg(n, d=None):
 
 
 def load_refs(d):
-    return np.stack([common.load_render(p) for p in sorted(glob.glob(os.path.join(d, "refs", "*.jpg")))])
+    return np.stack([common.load_photo(p) for p in sorted(glob.glob(os.path.join(d, "refs", "*.jpg")))])
 
 
 def decode_inputs(rafs):

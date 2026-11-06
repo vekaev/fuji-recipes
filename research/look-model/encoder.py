@@ -139,7 +139,7 @@ def real_groups():
             j = jobs[m["line"]]
             sc = scenes.get(j["raf"])
             if sc is None: continue    # a scene since moved to val / test
-            if j["recipe_id"] in banned: continue
+            if j["recipe_id"] in banned or common.bad_scene(j["raf"]): continue
             tr.setdefault(j["recipe_id"], (j["settings"], []))[1].append(common.load_render(m["jpeg"]))
     return [g for g in tr.values() if len(g[1]) >= 2]
 

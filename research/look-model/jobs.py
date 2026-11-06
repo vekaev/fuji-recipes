@@ -2,6 +2,7 @@
 from them, and prints nothing about them).
 
 python3 -I jobs.py ban        -> train-banned.json: existing training recipes within 4 steps of any val / test recipe
+python3 -I jobs.py pool N     -> synth-recipes.json: N recipes for the proxy's training looks, none near a val / test recipe
 python3 -I jobs.py more N     -> N more recipes, each on 4 scenes, the least-rendered ones first; appended to
                                  train-jobs.jsonl and cut into chunks/train-c??, sorted by RAW
 
@@ -25,6 +26,16 @@ def held():
 def main():
     H = held()
     jobs = [json.loads(l) for l in open(JOBS)]
+    if sys.argv[1] == "pool":
+        n = int(sys.argv[2]); rng = random.Random(4242)
+        pool = [s for a, s in R.library() if a in set(json.load(open(f"{DATA}/library-split.json"))["train_pool"])]
+        out = []
+        while len(out) < n:
+            s = R.perturb(rng, rng.choice(pool)) if rng.random() < 0.5 else R.random_recipe(rng)
+            if not any(R.distance(s, h) <= NEAR for h in H): out.append(s)
+        json.dump(out, open(f"{DATA}/synth-recipes.json", "w"))
+        print(f"{n} clean recipes for the proxy's looks")
+        return
     if sys.argv[1] == "ban":
         seen = {}
         for j in jobs: seen.setdefault(j["recipe_id"], j["settings"])
