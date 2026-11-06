@@ -19,19 +19,19 @@ repo is public.
 - [x] 11. Analysis by synthesis: search over candidates with a learned critic, ranking recipes, neural LUTs fitted to examples and then matched to the camera's settings.
 - [x] 12. Apps that do this today (Color Pal, ToneChef, recipe-detector, Fuji Pic and others): what they claim, what users say about the results, what they get wrong.
 - [x] 13. Real recipe statistics: which film, WB and shift combinations published recipes actually use (Fuji X Weekly app filters, recipe sites), as a joint prior or mixture weights, and their sample photos as extra validation scenes.
-- [ ] 14. Candidate selection that never regresses: RetouchLLM-style propose, score against the example set, keep the incumbent unless beaten; and content-matched retrieval of library renders (RefRetouch) as the scene/look split.
+- [x] 14. (closed by experiment: ranking parked (COUNCIL R2-5)) Candidate selection that never regresses: RetouchLLM-style propose, score against the example set, keep the incumbent unless beaten; and content-matched retrieval of library renders (RefRetouch) as the scene/look split.
 
-- [ ] 15. Proxy generalisation diagnostics: does the proxy memorise scene identity through `scene_vec`? Leave-session-out early stopping, noise or dropout on scene features, mixup of scenes, ΔE00 training loss.
-- [ ] 16. Structured colour stages for a recipe-conditioned proxy: tone curve + chroma LUT + luma-guided local coefficients, with hypernetwork conditioning (read the Modular Neural ISP paper itself, arXiv 2512.08564).
-- [ ] 17. Decision-theoretic training: loss as expected render ΔE (proxy) under the model's own samples instead of per-setting loss; ordinal/cumulative-link heads for shadow, highlight, shift; measure which recipe pairs the camera renders as equal and use those as label equivalence classes.
-- [ ] 18. Conformal or SBC-based calibration of the recipe posterior, to pick per setting between answering and abstaining (copying the neutral value).
+- [x] 15. (closed by experiment: the fingerprint made no difference) Proxy generalisation diagnostics: does the proxy memorise scene identity through `scene_vec`? Leave-session-out early stopping, noise or dropout on scene features, mixup of scenes, ΔE00 training loss.
+- [x] 16. Structured colour stages for a recipe-conditioned proxy: tone curve + chroma LUT + luma-guided local coefficients, with hypernetwork conditioning (read the Modular Neural ISP paper itself, arXiv 2512.08564).
+- [x] 17. Decision-theoretic training: loss as expected render ΔE (proxy) under the model's own samples instead of per-setting loss; ordinal/cumulative-link heads for shadow, highlight, shift; measure which recipe pairs the camera renders as equal and use those as label equivalence classes.
+- [x] 18. Conformal or SBC-based calibration of the recipe posterior, to pick per setting between answering and abstaining (copying the neutral value).
 
-- [ ] 19. Set-level statistics across the 2–3 photos: spread (not only mean) of per-photo cast and tone, to tell a fixed WB mode (cast follows the scene light) from Auto (cast neutralised), and an auxiliary head for the scene's own light (RAW temperature/tint, known on train scenes).
+- [x] 19. (being tested: `--spread`) Set-level statistics across the 2–3 photos: spread (not only mean) of per-photo cast and tone, to tell a fixed WB mode (cast follows the scene light) from Auto (cast neutralised), and an auxiliary head for the scene's own light (RAW temperature/tint, known on train scenes).
 
-- [ ] 20. Critic selection under noise: pessimism (ensemble worst case or lower confidence bound), a candidate-typicality error model, and score interpolation with the encoder's own likelihood, tested as "never beat the incumbent unless by a margin".
+- [x] 20. (parked with ranking) Critic selection under noise: pessimism (ensemble worst case or lower confidence bound), a candidate-typicality error model, and score interpolation with the encoder's own likelihood, tested as "never beat the incumbent unless by a margin".
 - [ ] 21. Input-noise attenuation: the shrinkage may come from noisy inputs (scene content in the histograms), not from the loss; latent-variable or errors-in-variables training.
 
-- [ ] 22. Which backbone layer carries colour and tone: layer-wise linear probes of each setting on frozen DINOv2 (and CLIP / SigLIP), per-channel statistics of mid-level tokens, and whether adapting the last blocks (LoRA) helps with only ~6 sessions.
+- [x] 22. (being tested: `--mid`) Which backbone layer carries colour and tone: layer-wise linear probes of each setting on frozen DINOv2 (and CLIP / SigLIP), per-channel statistics of mid-level tokens, and whether adapting the last blocks (LoRA) helps with only ~6 sessions.
 - [ ] 23. Model selection with few domains: leave-one-session-out folds as the selection and early-stopping rule, since val is mostly one session.
 - [ ] 24. The owner as the chooser's teacher: his "which candidate is closer to the reference" picks on camera renders as labels to validate (and later train) the candidate chooser, since the metric, not the pool, is what fails.
 - [ ] 25. Is the camera's render global? Same patch alone vs inside different surrounds (and a chart vs a natural scene) decides whether any LUT/curve model can reach below the proxy's 3.5. Needs one RAF with its CFA data overwritten in place (header offsets: libopenraw's RAF page).
@@ -312,3 +312,44 @@ Ideas
 3. **Prior-weighted validation.** Re-weight val/test cases by prior likelihood (no new renders) and report that next to the plain mean. Why: tells whether improvement on random recipes matters for real use; also stops us tuning toward the owner's library.
 
 Not reached: Fuji X Weekly app popularity, per-recipe sample photos as scenes (copyrighted, no bulk route).
+
+### Angle 16: Structured simulator (2026-11-06)
+
+Read in full: the HTML of [Modular Neural ISP](https://arxiv.org/abs/2512.08564) (first ~100k of 273k characters; the supplement was cut off) and ParamISP's [supplement tables](https://arxiv.org/abs/2312.13313). Not reached: Modular's cross-camera tables and ablation supplement.
+
+- Modular ISP: 0.45M to 3.9M parameters for the whole pipeline; the photofinishing nets are about 0.2M. Trained on 2,619 phone pairs, it reaches ΔE00 3.9 on 400 test pairs (Zurich: 8.2). Different task, but a structured net does not reach "2" either. Scene-dependent parts (gain, global curve x^a/(x^a+(c(1-x))^b), local grid, chroma LUT) are predicted per image by small nets from a downsampled image. White balance is not learned: gains come from the file's metadata. Code is CC BY-NC-SA, so it can't ship in our app; the formulas can be re-implemented.
+- ParamISP (MIT): 14k training images over 5 cameras; conditioning on exposure parameters is worth only about +0.4 dB (34.1 to 34.5), +0.2 more with dropout on the parameters. Gains come from the right ISO, not from the structure.
+- NILUT, AdaInt, SepLUT, LoR-LUT: small LUT-style colour maps; none tests unseen styles or few-scene generalisation of structured vs free nets.
+
+Verdict: structure buys parameter efficiency and smoothness; no published evidence it lowers cross-scene error.
+
+Designs (extends Angle 3 idea 2, which is not yet tried):
+1. **Structured core plus a small FiLM residual.** In `Proxy.forward`, the recipe hypernet (cond MLP, then a linear head) emits a per-channel 1D curve (3 x 33 knots, in log space), a 17 x 17 a/b chroma LUT over (a, b) with a luma gate (two LUTs, for shadows and highlights), and a 4-coefficient grid on the existing blurred luma (b1, b2). The old FiLM stack shrinks to width 32, depth 2 and adds a residual with an L2 penalty. About 0.45M parameters for the head, 30k for the residual. Why it could beat 3.5: capacity sits in recipe space, so scenes can't be memorised through `scene_vec`.
+2. **Scene scalars predicted, not given.** Drop the luma percentiles from `SCENE_DIM`. A tiny net on a 32 x 21 downsample predicts the curve's a, b, c offsets (about 30k parameters), keeping only as-shot WB, ISO and DR as metadata, as Modular does. Run it as a 2 x 2 test with design 1. Check that the fixed-WB penalty (6.4) falls.
+
+Risk: the camera's local tone (DR, Clarity) may not fit a 4-coefficient grid; if lit ΔE doesn't move, the 3.5 is irreducible tone adaptation, which would be a result in itself.
+
+### Angle 17: Decision-theoretic training (2026-11-06)
+
+Read in full or near full: [CORN](https://ar5iv.labs.arxiv.org/html/2111.08851) (tables), [SORD soft labels](https://rauldiaz.github.io/pdfs/sord_cvpr_2019.pdf) (text extracted), [Procedural Material Generation with RL](https://cdfg.mit.edu/pdf/journal/2024-li-procedural-material-generation-with-reinforcement-learning.pdf), [HL-Gauss](https://arxiv.org/html/2403.03950) (first 100k chars), [Gao et al., reward overoptimization](https://ar5iv.labs.arxiv.org/html/2210.10760). Skimmed only: [Beckham and Pal unimodal](https://arxiv.org/abs/1705.05278), Shen's [minimum risk training](https://aclanthology.org/P16-1159/) (abstract).
+
+- Ordinal evidence is thin where we live. CORN beats a plain cross-entropy head on age data (MORPH 2.98 vs 3.73 MAE, 20k images), SORD gains about 2 points of accuracy and 0.02-0.05 MAE; both are large-data and neither compares against L1 regression. HL-Gauss (cross-entropy on Gaussian-smoothed bins, mean read-out) helps when targets are noisy, not in clean settings. Nothing found with a few hundred examples.
+- L1 already estimates the conditional median, so L1 alone does not explain shrinking; noisy inputs do (Angle 6).
+- An image-space reward after supervised pre-training does beat parameter loss: the RL paper cuts LPIPS from 0.503 to 0.242 on synthetic and 0.620 to 0.571 on real photos. It kept the pre-trained model as an anchor with a KL penalty, mixed real and synthetic data, and added a Lab term. Dropping pre-training or the Lab term cost about 0.01 LPIPS on real photos.
+- Exploiting a proxy is the rule: Gao et al. see gold reward fall as the proxy is pushed; a KL penalty only acts as early stopping; below about 2,000 labelled comparisons the proxy was near chance; unique data is what helps.
+
+Ideas:
+1. **Ordinal distribution heads for step-valued settings.** For highlight, shadow, colour, clarity, WB shifts add a softmax over steps with SORD labels (exp of minus distance), keep L1 as an auxiliary, read out the median (or the sampled-medoid). Changes `Encoder.heads`, `loss_fn`, `decode`, `hard_vec` (soft pick, as `pick` does now). Why: a spread keeps extremes as probability mass instead of an average, and the read-out is a choice, so it can be tuned on train folds. Expect small gains; test head-to-head, same steps.
+2. **Look loss as anchored fine-tune, with sampled expected loss.** Start from the 3.72 checkpoint, ramp `--look` from 0, keep CE and L1, draw 4 recipes per case from the heads (Gumbel straight-through) and average `look_loss` over them. Add a second proxy and take the larger ΔE of the two. Pick the checkpoint on camera renders only. Why: last time's 3.93 was under-trained; anchoring plus pessimism is what the papers above used against exploitation.
+
+### Angle 18: Knowing when it doesn't know (2026-11-06)
+
+Read in full: [conformal risk control](https://arxiv.org/html/2208.02814v4) (HTML) and the domain-shift OOD paper [2603.11269](https://arxiv.org/html/2603.11269) (first 100k characters). Search snippets only: [Dheur et al., multi-output conformal](https://arxiv.org/abs/2501.10533), [Learn then Test](https://arxiv.org/pdf/2110.01052v4), [selective classification under shift](https://arxiv.org/pdf/2405.05160), clustered conformal ([2306.09335](https://arxiv.org/pdf/2306.09335)). No paper covers mixed categorical plus continuous outputs, or calibration from a handful of groups; that part is our own extrapolation.
+
+- Conformal risk control bounds the expected value of any bounded loss that falls as a knob (a threshold) grows. The knob is chosen on n calibration losses with a B/(n+1) correction. Our loss, lit ΔE00 of "answer" against "copy the fallback", is bounded and can be clipped, so no coverage sets are needed.
+- It needs exchangeable calibration cases. Our cases within a session are not: their scenes share a camera and light. Shift breaks the guarantee by the total-variation distance, and the paper leaves estimating the shift to future work. So an honest guarantee is per new session at best, and today val has about one session.
+- Distance scores such as Mahalanobis and kNN lose sensitivity to domain shift when trained on one domain only, which fits "strangers' photos look in-distribution to us"; the paper's fix needs a strong teacher and is untested for few domains.
+
+Ideas:
+1. **Per-setting gate with a library fallback, measured offline.** For each head, gate = encoder entropy (or ensemble-seed disagreement) below a threshold; below it, copy the most common real-library value (film, WB mode) or the neutral. Fit each threshold on held sessions, leave-one-session-out, using the lit-ΔE gain of answering over falling back. Measure: risk-coverage curve per head on val2 and the 7 wild cases, then end-to-end lit ΔE of the gated recipe vs the ungated one. Free: no camera, uses saved logits. Also tells whether film at 53% is better replaced by the library's film.
+2. **OOD flag from 2–3 own photos.** Score each example by distance of its (frozen DINO plus colour-stats) embedding to the 530 owner-scene embeddings plus seed disagreement; check that the 7 wild cases and the 10 downloaded images score higher than val2 and that the score tracks lit ΔE (rank correlation). If so, below a cutoff the app shows "low confidence, nearest popular recipe". Wild set is tiny, so report only a rank test, not a cutoff.
