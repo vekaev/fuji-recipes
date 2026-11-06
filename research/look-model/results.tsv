@@ -8,3 +8,4 @@ f1ec27c	3.59	0.25	6.76	0.44	0	discarded: within noise	r2 ensemble of 3 (real, sy
 d677f68	3.70	0.26	6.95	0.40	30	kept: second seed, seed noise small	r2 + proxy looks, seed 1
 d677f68	3.79	0.24	7.09	0.44	0	discarded: no gain	r2 ensemble synth seeds 0,1
 c80a16d	3.45	0.25	6.41	0.42	40	open: within noise; round 3 is its two-seed check (not a promotion)	dino1 frozen DINOv2 + proxy looks
+33f80f3	-	-	-	-	16	discarded: stopped, predated the council fixes	r3 DINOv2 two seeds on all renders
