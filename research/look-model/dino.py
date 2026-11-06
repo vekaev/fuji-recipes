@@ -5,7 +5,7 @@
 """Recipe encoder on frozen DINOv2 features: knowing what a thing is (skin, sky, foliage) should separate colour cast and
 tone from scene content. Same outputs, loss, targets and decode as encoder.Encoder, so the answer means the same thing.
 
-uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--steps N] [--mid] [--degrade] [--wide] [--pool synth-recipes-prior.json] [--out dino1.pt]
+uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--steps N] [--mid] [--degrade] [--wide] [--pool synth-recipes-prior.json] [--extra <folder of public photos>] [--out dino1.pt]
 uv run research/look-model/dino.py predict --model dino1.pt[,more.pt] [--cnn encoder.pt,...] <case dir>   (the recipe JSON on the last line)
 
 Half the steps are camera renders, half are looks made by the proxy, as encoder.py --proxy. The checkpoint holds the
@@ -145,7 +145,7 @@ def train():
     groups = load_groups()
     print(f"{len(groups)} recipes to train on, {sum(len(g[1]) for g in groups)} renders", flush=True)
     import synth
-    gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True, pool=arg("--pool", "synth-recipes.json"), wide="--wide" in sys.argv)
+    gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True, pool=arg("--pool", "synth-recipes.json"), wide="--wide" in sys.argv, extra=arg("--extra"))
     for p in gen.model.parameters(): p.requires_grad_(False)
     model = Dino(pretrained=True, spread="--spread" in sys.argv, mid="--mid" in sys.argv).to(dev)
     params = model.head_parameters()

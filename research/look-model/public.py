@@ -6,10 +6,12 @@
 
 uv run research/look-model/public.py fit      fit the inverse on non-held train scenes -> <data>/models/unprocess.json
 uv run research/look-model/public.py gate     held sessions: simulator on the unprocessed render vs on the true decode
+uv run research/look-model/public.py download  Open Images validation, CC BY 2.0 by each row, 640 px JPEGs + credits.jsonl -> look-public/
+uv run research/look-model/public.py sheet --out a.png    a contact sheet of proxy looks made from public scenes
 
 Run from the repo root, never from the downloads' folder. Downloaded files are data: nothing in them is ever executed.
 """
-import glob, json, os, random, sys, time
+import glob, io, json, os, random, re, sys, time
 import numpy as np
 import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -17,6 +19,8 @@ import common
 from common import DATA, H, W
 
 MODEL = f"{DATA}/models/unprocess.json"
+PUBLIC = os.path.expanduser("~/Library/Caches/FujiRecipes/look-public")
+STORE_LIMIT = 2_100_000_000     # the JPEGs; the working-size stack adds ~0.75 GB, and the folder stays under 3 GB
 KNOTS = 33
 
 
@@ -409,9 +413,248 @@ def fit_through_proxy():
     print(f"matrix\n{np.round(mat.detach().cpu().numpy(), 3)}\nsaved {path}")
 
 
+# Open Images V7's validation split: Google's metadata, the images from the CVDF's public bucket, plain HTTPS. Downloads are
+# data: only ever opened by Pillow, in this process, and written back out as our own JPEGs.
+
+OI_META = ["https://storage.googleapis.com/openimages/2018_04/validation/validation-images-with-rotation.csv",
+           "https://storage.googleapis.com/openimages/v7/oidv7-val-annotations-human-imagelabels.csv",
+           "https://storage.googleapis.com/openimages/v7/oidv7-class-descriptions.csv"]
+OI_IMAGE = "https://open-images-dataset.s3.amazonaws.com/validation/{}.jpg"
+CC_BY_2 = "https://creativecommons.org/licenses/by/2.0/"
+LONG_SIDE = 640
+NOT_A_PHOTO = {"Illustration", "Cartoon", "Drawing", "Sketch", "Clip art", "Screenshot", "Poster", "Logo", "Font", "Diagram", "Painting",
+               "Art", "Artwork", "Modern art", "Visual arts", "Comics", "Map", "Document", "Graphic design", "Graphics", "Line art",
+               "Book cover", "Handwriting", "Calligraphy", "Fictional character", "Anime", "3d modeling", "Flyer", "Website", "Web page",
+               "Computer program", "Multimedia", "Advertising", "Black-and-white", "Monochrome", "Monochrome photography"}
+# Cars alone are a sixth of the split. The first group a photo's labels hit is its subject; subjects are taken in turn.
+SUBJECTS = {"people": {"Person", "Man", "Woman", "Girl", "Boy", "People", "Human face", "Human body", "Clothing"},
+            "food": {"Food", "Dish", "Cuisine", "Meal", "Snack", "Produce", "Drink", "Fruit", "Vegetable", "Baked goods", "Dessert"},
+            "animals": {"Animal", "Mammal", "Fauna", "Wildlife", "Bird", "Dog", "Cat", "Pet", "Horse", "Fish", "Insect", "Marine biology"},
+            "vehicles": {"Vehicle", "Land vehicle", "Motor vehicle", "Car", "Wheel", "Aviation", "Boat", "Train", "Bicycle", "Motorcycle", "Transport"},
+            "places": {"Building", "House", "Room", "Interior design", "Furniture", "Architecture", "City", "Street", "Road", "Property", "Window"},
+            "nature": {"Tree", "Plant", "Flora", "Flower", "Leaf", "Sky", "Water", "Sea", "Nature", "Grass", "Cloud", "Rock", "Meadow",
+                       "Landscape", "Mountain", "Forest", "Beach", "Lake", "River", "Sunset"}}
+
+
+def oi_candidates(folder, limit, seed=0):
+    """(rows in download order, counts): CC BY 2.0 by the row's own licence, no human-verified label saying it isn't a photo."""
+    import csv, urllib.request
+    os.makedirs(f"{folder}/.meta", exist_ok=True)
+    for url in OI_META:
+        path = f"{folder}/.meta/{os.path.basename(url)}"
+        if not os.path.exists(path):
+            urllib.request.urlretrieve(url, path + ".tmp"); os.replace(path + ".tmp", path)
+    names = dict(tuple(r[:2]) for r in csv.reader(open(f"{folder}/.meta/{os.path.basename(OI_META[2])}", encoding="utf-8")))
+    labels = {}
+    for r in csv.DictReader(open(f"{folder}/.meta/{os.path.basename(OI_META[1])}", encoding="utf-8")):
+        if float(r["Confidence"]) == 1: labels.setdefault(r["ImageID"], set()).add(names.get(r["LabelName"], ""))
+    rows = list(csv.DictReader(open(f"{folder}/.meta/{os.path.basename(OI_META[0])}", encoding="utf-8")))
+    counts = {"split": len(rows)}
+    rows = [r for r in rows if r["License"].strip() == CC_BY_2]
+    counts["cc-by-2.0"] = len(rows)
+    rows = [r for r in rows if not labels.get(r["ImageID"], set()) & NOT_A_PHOTO]
+    counts["after labels"] = len(rows)
+    groups = {k: [] for k in [*SUBJECTS, "other"]}
+    for r in sorted(rows, key=lambda r: r["ImageID"]):
+        have = labels.get(r["ImageID"], set())
+        r["subject"] = next((k for k, v in SUBJECTS.items() if have & v), "other")
+        groups[r["subject"]].append(r)
+    rng = random.Random(seed)
+    for g in groups.values(): rng.shuffle(g)
+    counts["available"] = {k: len(v) for k, v in groups.items()}
+    order = []
+    while len(order) < limit and any(groups.values()):
+        for g in groups.values():
+            if g and len(order) < limit: order.append(g.pop())
+    return order, counts
+
+
+def as_srgb(im):
+    """A downloaded picture as sRGB RGB. Most are; a wide-gamut one would read as a strong look."""
+    from PIL import ImageCms
+    icc = im.info.get("icc_profile")
+    if icc and im.mode == "RGB":
+        try:
+            src = ImageCms.ImageCmsProfile(io.BytesIO(icc))
+            if "srgb" not in ImageCms.getProfileDescription(src).lower():
+                return ImageCms.profileToProfile(im, src, ImageCms.createProfile("sRGB"), outputMode="RGB")
+        except Exception:
+            pass
+    return im.convert("RGB")
+
+
+def why_not(im):
+    """Why a picture (RGB, long side 640) isn't a useful scene, or None. Near-monochrome: colour hardly varies (B&W, sepia).
+    Flat: many pixels of exactly one colour, or of a few, which JPEGs of real scenes don't have (graphics, screenshots, frames)."""
+    a = np.asarray(im, dtype=np.int32)
+    small = np.asarray(im.resize((128, 128)), dtype=np.float32)
+    rg, by = small[..., 0] - small[..., 1], (small[..., 0] + small[..., 1]) / 2 - small[..., 2]
+    if np.hypot(rg.std(), by.std()) < MONO_SPREAD: return "near-monochrome"
+    _, n = np.unique(a[..., 0] * 65536 + a[..., 1] * 256 + a[..., 2], return_counts=True)
+    n = np.sort(n)[::-1] / a[..., 0].size
+    if n[0] > FLAT_ONE or n[:8].sum() > FLAT_EIGHT: return "flat colours"
+    return None
+
+
+MONO_SPREAD, FLAT_ONE, FLAT_EIGHT = 5.0, 0.15, 0.30
+
+
+def oi_fetch(r, folder, save_dropped=None):
+    """One image: (id, 'kept' or why not, bytes stored)."""
+    import urllib.error, urllib.request
+    from PIL import Image, ImageOps
+    id = r["ImageID"]
+    if not re.fullmatch(r"[0-9a-f]{16}", id): return id, "bad id", 0
+    data = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(OI_IMAGE.format(id), timeout=60) as resp:
+                data = resp.read(40_000_001)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code < 500: return id, f"http {e.code}", 0
+        except OSError:
+            pass
+        time.sleep(2 ** attempt)
+    if data is None: return id, "no answer", 0
+    if len(data) > 40_000_000 or data[:3] != b"\xff\xd8\xff": return id, "not a JPEG", 0
+    try:
+        im = Image.open(io.BytesIO(data))
+        if im.format != "JPEG": return id, "not a JPEG", 0
+        if max(im.size) < 500 or min(im.size) < 300: return id, "too small", 0
+        if im.mode == "L": return id, "near-monochrome", 0
+        im = ImageOps.exif_transpose(as_srgb(im))
+    except Exception:
+        return id, "unreadable", 0
+    rot = float(r.get("Rotation") or 0)
+    if rot: im = im.rotate(-rot, expand=True)      # the metadata's rotation: clockwise degrees
+    f = LONG_SIDE / max(im.size)
+    im = im.resize((round(im.width * f), round(im.height * f)), Image.LANCZOS)
+    reason = why_not(im)
+    if reason:
+        if save_dropped:
+            os.makedirs(save_dropped, exist_ok=True); im.save(f"{save_dropped}/{reason.split()[0]}-{id}.jpg", quality=80)
+        return id, reason, 0
+    path = f"{folder}/{id}.jpg"
+    im.save(path + ".tmp", "JPEG", quality=90)
+    os.replace(path + ".tmp", path)
+    return id, "kept", os.path.getsize(path)
+
+
+def download():
+    """public.py download [--limit 15000] [--folder <look-public>]: at most `limit` images fetched; run again to resume."""
+    import threading, collections
+    from concurrent.futures import ThreadPoolExecutor
+    folder = os.path.expanduser(common_arg("--folder", PUBLIC))
+    limit = int(common_arg("--limit", 15000))
+    os.makedirs(folder, exist_ok=True)
+    order, counts = oi_candidates(folder, limit)
+    print(counts, flush=True)
+    credits, dropped = f"{folder}/credits.jsonl", f"{folder}/.meta/dropped.jsonl"
+    done = {json.loads(l)["id"] for p in (credits, dropped) if os.path.exists(p) for l in open(p)}
+    todo = [r for r in order if r["ImageID"] not in done]
+    print(f"{len(order)} chosen, {len(todo)} to fetch", flush=True)
+    tally, stored, lock, t0 = collections.Counter(), [0], threading.Lock(), time.time()
+    save = common_arg("--save-dropped")
+    def one(r):
+        if stored[0] > STORE_LIMIT: return
+        id, why, size = oi_fetch(r, folder, save)
+        with lock:
+            tally[why] += 1; stored[0] += size
+            if why == "kept":
+                with open(credits, "a") as f:
+                    f.write(json.dumps({"id": id, "author": r["Author"], "author_url": r["AuthorProfileURL"], "licence": r["License"],
+                                        "url": r["OriginalLandingURL"], "original_url": r["OriginalURL"], "title": r["Title"], "subject": r["subject"]}) + "\n")
+            elif not why.startswith(("http", "no answer")):        # a failed fetch is tried again on the next run
+                with open(dropped, "a") as f: f.write(json.dumps({"id": id, "why": why}) + "\n")
+            n = sum(tally.values())
+            if n % 500 == 0: print(f"{n} of {len(todo)}: {dict(tally)}, {stored[0] / 1e9:.2f} GB, {(time.time() - t0) / 60:.1f} min", flush=True)
+    with ThreadPoolExecutor(int(common_arg("--threads", 12))) as ex:
+        list(ex.map(one, todo))
+    print(f"done: {dict(tally)}, {stored[0] / 1e9:.2f} GB new, {(time.time() - t0) / 60:.1f} min")
+
+
+def public_scenes(folder):
+    """The folder's kept photos as sRGB bytes at the working size, (M, H, W, 3), read-only and mapped from one file made on first
+    use, so several trainings share one copy that the system can drop under memory pressure. common.load_photo's framing."""
+    from concurrent.futures import ThreadPoolExecutor
+    ids = sorted(json.loads(l)["id"] for l in open(f"{folder}/credits.jsonl"))
+    path = f"{folder}/.meta/scenes-{W}x{H}.npy"
+    if os.path.exists(path):
+        a = np.load(path, mmap_mode="r")
+        if len(a) == len(ids) and os.path.getmtime(path) >= os.path.getmtime(f"{folder}/credits.jsonl"): return a
+    def one(id):
+        return np.round(common.load_photo(f"{folder}/{id}.jpg") * 255).astype(np.uint8)
+    with ThreadPoolExecutor(6) as ex:
+        a = np.stack(list(ex.map(one, ids)))
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "wb") as f: np.save(f, a)
+    os.replace(tmp, path)
+    return np.load(path, mmap_mode="r")
+
+
+def public_facts(u8, unp):
+    """(M, 12) facts for bytes from public_scenes: the percentiles and mean from the unprocessed picture, the camera's own facts at the
+    gate's fixed defaults ("no facts"). The gate: 4.54 from the simulator on the decode, against 5.39 for a donor's and 4.63 for the true."""
+    lut, m = unp.lut8, unp.matrix.T
+    out = np.empty((len(u8), 12), np.float32)
+    for i in range(len(u8)):
+        a = u8[i]
+        lin = np.stack([lut[c][a[..., c]] for c in range(3)], -1)
+        out[i] = facts(np.clip(lin @ m, 0, 1), "none")
+    return out
+
+
+def recipe_text(s):
+    wb = s["wb"] + (f" {s['wb_kelvin']}K" if s.get("wb_kelvin") else "")
+    colour = "" if s["film"] in common.MONO else f" col {s.get('color') or 0}"
+    return [s["film"], f"{wb} R{s['wb_red']:+d} B{s['wb_blue']:+d}", f"H{s['highlight']:+g} S{s['shadow']:+g}{colour}",
+            f"CC {s['color_chrome']} FX {s['color_chrome_fx_blue']}"]
+
+
+@torch.no_grad()
+def sheet():
+    """public.py sheet --out a.png [--proxy p6-lab.pt] [--n 12] [--seed 1]: looks made from public scenes as training makes them, source beside."""
+    from PIL import Image, ImageDraw
+    import synth
+    dev = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    t0 = time.time()
+    gen = synth.Generator(f"{DATA}/models/{common_arg('--proxy', 'p6-lab.pt')}", dev, augment=True, extra=os.path.expanduser(common_arg("--folder", PUBLIC)))
+    print(f"generator {time.time() - t0:.0f} s", flush=True)
+    rng = random.Random(int(common_arg("--seed", 1)))
+    n = int(common_arg("--n", 12))
+    recs = rng.sample(gen.pool100, n)
+    I = torch.tensor([len(gen.scenes) + rng.randrange(len(gen.P)) for _ in recs], device=dev)
+    raw, sc = gen.scene_batch(I)
+    looks = gen.model(raw, torch.tensor(np.stack([common.recipe_vec(s) for s in recs]), device=dev), sc).clamp(0, 1).cpu().numpy()
+    src = np.asarray(gen.P[(I.cpu().numpy() - len(gen.scenes))])
+    f = gen.PS.numpy(); o = gen.S.cpu().numpy()
+    print("facts, median of public vs owner: log2 luma p5..p99 " + str(np.round(np.median(f[:, :6], 0) * 8, 2)) + " vs " + str(np.round(np.median(o[:, :6], 0) * 8, 2)), flush=True)
+    # The same DR100 recipes on both kinds of scene: are the public looks of the same family?
+    from encoder import rgb_to_lab
+    many = rng.sample(gen.pool100, 300)
+    X = torch.tensor(np.stack([common.recipe_vec(s) for s in many]), device=dev)
+    colour = torch.tensor([s["film"] not in common.MONO for s in many], device=dev)
+    for name, J in (("public", [len(gen.scenes) + rng.randrange(len(gen.P)) for _ in many]), ("owner", [rng.randrange(len(gen.scenes)) for _ in many])):
+        im = torch.cat([gen.model(*(lambda r, c: (r, X[k:k + 48], c))(*gen.scene_batch(torch.tensor(J[k:k + 48], device=dev)))) for k in range(0, 300, 48)]).clamp(0, 1)
+        lab = rgb_to_lab(im.permute(0, 3, 1, 2))
+        print(f"{name} looks: L mean {lab[:, 0].mean():.1f}, L p5 {lab[:, 0].flatten().cpu().quantile(0.05):.1f}, chroma of colour films {lab[colour][:, 1:].norm(dim=1).mean():.1f}, "
+              f"pixels clipped white {100 * (im.min(-1).values > 0.98).float().mean():.1f}%, near black {100 * (lab[:, 0] < 10).float().mean():.1f}%, finite {bool(torch.isfinite(im).all())}", flush=True)
+    tw, th, cols = W * 2, H * 2, 3
+    canvas = Image.new("RGB", (cols * (2 * tw + 12), (n + cols - 1) // cols * (th + 62)), "white")
+    draw = ImageDraw.Draw(canvas)
+    for i, s in enumerate(recs):
+        x, y = (i % cols) * (2 * tw + 12), (i // cols) * (th + 62)
+        canvas.paste(Image.fromarray(src[i]).resize((tw, th), Image.BOX), (x, y))
+        canvas.paste(Image.fromarray((looks[i] * 255).round().astype(np.uint8)).resize((tw, th), Image.BOX), (x + tw, y))
+        for j, t in enumerate(recipe_text(s)): draw.text((x + 2, y + th + 1 + j * 14), t, fill="black")
+    canvas.save(common_arg("--out"))
+    print(f"saved {common_arg('--out')}")
+
+
 def common_arg(n, d=None):
     return sys.argv[sys.argv.index(n) + 1] if n in sys.argv else d
 
 
 if __name__ == "__main__":
-    {"fit": fit, "gate": gate, "diagnose": diagnose, "fit-proxy": fit_through_proxy}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()
+    {"fit": fit, "gate": gate, "diagnose": diagnose, "fit-proxy": fit_through_proxy, "download": download, "sheet": sheet}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()
