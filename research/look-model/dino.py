@@ -5,7 +5,7 @@
 """Recipe encoder on frozen DINOv2 features: knowing what a thing is (skin, sky, foliage) should separate colour cast and
 tone from scene content. Same outputs, loss, targets and decode as encoder.Encoder, so the answer means the same thing.
 
-uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--out dino1.pt]
+uv run research/look-model/dino.py train [--minutes 40] [--proxy proxy.pt] [--batch 24] [--seed n] [--spread] [--out dino1.pt]
 uv run research/look-model/dino.py predict --model dino1.pt[,more.pt] [--cnn encoder.pt,...] <case dir>   (the recipe JSON on the last line)
 
 Half the steps are camera renders, half are looks made by the proxy, as encoder.py --proxy. The checkpoint holds the
@@ -28,11 +28,35 @@ LR = 3e-4           # a transformer head: encoder.py's 1e-3 is for its CNN
 WARMUP = 200
 
 
+def near_neutral_cast(lab):
+    """Each photo's cast: mean a, b of its near-neutral pixels in shadows, mids and highlights (B, 6), scaled."""
+    L, a, b = lab[:, 0], lab[:, 1], lab[:, 2]
+    near = torch.sigmoid((15 - torch.sqrt(a * a + b * b + 1e-6)) / 3)
+    bands = [torch.sigmoid((40 - L) / 5), torch.sigmoid((L - 30) / 5) * torch.sigmoid((70 - L) / 5), torch.sigmoid((L - 60) / 5)]
+    out = []
+    for w in bands:
+        w = w * near
+        n = w.sum((1, 2)) + 1e-3
+        out += [(a * w).sum((1, 2)) / n / 20, (b * w).sum((1, 2)) / n / 20]
+    return torch.stack(out, 1)
+
+
+def load_model(name, dev):
+    state = torch.load(f"{DATA}/models/{name}", map_location=dev)
+    m = Dino(spread="set.0.weight" in state).to(dev)
+    m.load_state_dict(state); m.eval()
+    return m
+
+
 class Dino(nn.Module):
     """Frozen ViT -> per patch: its token and its mean Lab -> 2 transformer layers -> pooled over patches, with the Lab
     histograms -> averaged over the 2-3 photos -> Encoder's heads."""
-    def __init__(self, pretrained=False, d=192, keep=128):
+    def __init__(self, pretrained=False, d=192, keep=128, spread=False):
         super().__init__()
+        self.spread = spread
+        # Keep how the photos differ: Auto WB leaves about the same small cast on every photo, a fixed mode or Kelvin
+        # follows each scene's light. A plain mean over the photos erases that.
+        if spread: self.set = nn.Sequential(nn.Linear(2 * (384 + 6), 384), nn.SiLU())
         self.backbone = timm.create_model(ARCH, pretrained=pretrained, img_size=SIZE, num_classes=0)
         self.backbone.eval()
         for p in self.backbone.parameters(): p.requires_grad_(False)
@@ -63,7 +87,10 @@ class Dino(nn.Module):
             lab = F.avg_pool2d(rgb_to_lab(up), PATCH).flatten(2).transpose(1, 2) / self.lab_scale
         p = self.blocks(self.join(torch.cat([self.token(t), lab], -1)))
         f = torch.cat([p.mean(1), p.amax(1)], 1)
-        return self.mix(torch.cat([f, h], 1)).reshape(B, N, -1).mean(1)
+        e = self.mix(torch.cat([f, h], 1))
+        if not self.spread: return e.reshape(B, N, -1).mean(1)
+        z = torch.cat([e, near_neutral_cast(rgb_to_lab(x))], 1).reshape(B, N, -1)
+        return self.set(torch.cat([z.mean(1), z.std(1, unbiased=False)], 1))
 
     read = enc.Encoder.read
     forward = enc.Encoder.forward
@@ -87,7 +114,7 @@ def train():
     import synth
     gen = synth.Generator(f"{DATA}/models/{arg('--proxy', 'proxy.pt')}", dev, augment=True)
     for p in gen.model.parameters(): p.requires_grad_(False)
-    model = Dino(pretrained=True).to(dev)
+    model = Dino(pretrained=True, spread="--spread" in sys.argv).to(dev)
     params = model.head_parameters()
     print(f"head {sum(p.numel() for p in params) / 1e6:.2f} M parameters, backbone frozen", flush=True)
     opt = torch.optim.AdamW(params, LR, weight_decay=1e-4)
@@ -122,9 +149,7 @@ def predict():
     case = sys.argv[-1]
     models = []
     for name in arg("--model", "dino1.pt").split(","):
-        m = Dino().to(enc.dev)
-        m.load_state_dict(torch.load(f"{DATA}/models/{name}", map_location=enc.dev)); m.eval()
-        models.append(m)
+        models.append(load_model(name, enc.dev))
     if arg("--cnn"): models += predict_mod.load_models(arg("--cnn"))
     refs = torch.tensor(predict_mod.load_refs(case))[None].to(enc.dev)
     probs, reg = predict_mod.answer(models, refs)
