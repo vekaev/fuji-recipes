@@ -20,7 +20,10 @@ stay away from them); nothing may train on a recipe in `train-banned.json`, and 
 `uv run research/look-model/score.py val --predict "<cmd>" --label "<what changed>"` →
 `dE … match … p90 …`. The loop's number is **val dE** (lower is better); p90 and match must not get worse by more
 than the noise. Noise: `compare.py "<label a>" "<label b>"` gives the paired difference over the 80 fixed cases; a gain
-counts only when it's more than twice its standard error (about 0.5 dE), or holds across two seeds.
+counts only when it's more than twice its two-way error, or holds across two seeds.
+
+The number for new work is `score2.py` (lit pixels; see `COUNCIL.md`), on val2 once it exists. A run within the noise is
+never promoted; a follow-up of it is recorded as what it is, a check. Every run's decision goes in `results.tsv`.
 
 ## Roles
 

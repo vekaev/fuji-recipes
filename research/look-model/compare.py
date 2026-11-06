@@ -1,20 +1,40 @@
-"""Is a change real? Paired comparison of two val runs in scores.jsonl (fixed cases, so per-case differences count):
-python3 -I research/look-model/compare.py "<label a>" "<label b>"   -> mean(b - a) ± its standard error, per case kind.
-A gain counts when it's more than twice its standard error."""
-import json, math, os, sys
+"""Is a change real? Paired comparison of two val runs: python3 -I research/look-model/compare.py "<label a>" "<label b>"
+Reads scores2.jsonl (lit pixels) when both runs are there, else scores.jsonl. Prints mean(b - a) and two errors: per case,
+and from resampling the eval scenes, which is the honest one because cases share few scenes.
+A gain counts when it's more than twice the two-way error, or holds across two seeds."""
+import json, math, os, random, sys
 D = os.path.expanduser("~/Library/Caches/FujiRecipes/look-model")
-runs = [json.loads(l) for l in open(f"{D}/scores.jsonl")]
-def get(label):
-    r = [x for x in runs if x["label"] == label]
-    if not r: sys.exit(f"no run labelled {label!r}")
-    return r[-1]
-a, b = get(sys.argv[1]), get(sys.argv[2])
+def runs(name):
+    p = f"{D}/{name}"
+    return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
+def get(rs, label):
+    r = [x for x in rs if x["label"] == label and "cases" in x]
+    return r[-1] if r else None
+la, lb = sys.argv[1:3]
+for name in ("scores2.jsonl", "scores.jsonl"):
+    rs = runs(name); a, b = get(rs, la), get(rs, lb)
+    if a and b: break
+else:
+    sys.exit(f"no file has both runs: {la!r}, {lb!r}")
+print("measure:", "lit pixels" if name == "scores2.jsonl" else "all pixels")
 A = {c["id"]: c for c in a["cases"]}; B = {c["id"]: c for c in b["cases"]}
+which = a.get("set", "val")
+cases = json.load(open(f"{D}/cases-{which}.json"))
+evals = {c["id"]: c["evals"] for c in cases}
+scenes = sorted({r for v in evals.values() for r in v})
 def line(name, ids):
     if len(ids) < 2: return
-    d = [B[i]["dE"] - A[i]["dE"] for i in ids]
-    m = sum(d) / len(d); se = math.sqrt(sum((x - m) ** 2 for x in d) / (len(d) - 1) / len(d))
-    print(f"{name:8s} n {len(d):3d}  a {sum(A[i]['dE'] for i in ids) / len(d):.2f}  b {sum(B[i]['dE'] for i in ids) / len(d):.2f}  b-a {m:+.2f} ± {se:.2f}  {'REAL' if abs(m) > 2 * se else 'noise'}")
+    d = {i: B[i]["dE"] - A[i]["dE"] for i in ids}
+    m = sum(d.values()) / len(d); se = math.sqrt(sum((x - m) ** 2 for x in d.values()) / (len(d) - 1) / len(d))
+    rng = random.Random(0); boots = []
+    for _ in range(2000):
+        pick = [rng.choice(scenes) for _ in scenes]
+        drawn = [rng.choice(ids) for _ in ids]      # recipes vary too: resample both, or the error comes out too small
+        w = [sum(pick.count(r) for r in evals[i]) for i in drawn]
+        tot = sum(w)
+        if tot: boots.append(sum(x * d[i] for x, i in zip(w, drawn)) / tot)
+    boots.sort(); mb = sum(boots) / len(boots); sb = math.sqrt(sum((x - mb) ** 2 for x in boots) / len(boots))
+    print(f"{name:8s} n {len(d):3d}  a {sum(A[i]['dE'] for i in ids) / len(d):.2f}  b {sum(B[i]['dE'] for i in ids) / len(d):.2f}  b-a {m:+.2f}  case ±{se:.2f}  two-way ±{sb:.2f}  {'REAL' if abs(m) > 2 * sb else 'noise'}")
 line("all", list(A))
 line("colour", [i for i in A if not A[i]["mono"]])
 line("mono", [i for i in A if A[i]["mono"]])

@@ -23,8 +23,11 @@ drives down is the mean ΔE00 on val; the match rate (worst eval scene ≤ 3) is
 
 Built by `scenes.py` and `recipes.py`, judged by `score.py`; reviewed by a red-team agent before any render.
 
-- **Scenes:** 415 of the owner's X-E5 RAFs, split by shooting session (a gap over 6 h), never by frame: train 217,
-  val 99, test 99, with the same mix of light (day / shade / dim / night) and as-shot dynamic range in val and test.
+- **Scenes:** the owner's X-E5 RAFs, split by whole hand-picked shooting sessions (split v3, `scenes.py`): train 314 from
+  22 sessions, val 57, test 70. The council found these val scenes too alike (`COUNCIL.md`): a wider val2 and test2 come
+  from the owner's Photos export.
+- **Texture:** grain, sharpness and noise reduction are copied from the truth before scoring, and the model doesn't
+  predict them yet. They need their own prediction and their own judging before this ships.
 - **Roles in val and test:** *owner* scenes (DR400 shots, so any DR renders and their EXIF tells nothing) are the RAWs
   a method gets and the eval scenes. *Ref* scenes only appear as example photos: rendered JPEGs, re-encoded under
   salted names, no EXIF; their RAWs are never given to a method or decoded. So a case is really cross-scene.
