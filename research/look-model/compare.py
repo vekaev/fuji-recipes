@@ -22,6 +22,10 @@ which = a.get("set", "val")
 cases = json.load(open(f"{D}/cases-{which}.json"))
 evals = {c["id"]: c["evals"] for c in cases}
 scenes = sorted({r for v in evals.values() for r in v})
+if which != "val":     # val2's owner scenes sit on a few days: days are what's independent, so resample those (val has two)
+    day = {s["raf"]: s["time"][:10] for s in json.load(open(f"{D}/scenes.json"))}
+    evals = {i: [day[r] for r in v] for i, v in evals.items()}
+    scenes = sorted({r for v in evals.values() for r in v})
 def line(name, ids):
     if len(ids) < 2: return
     d = {i: B[i]["dE"] - A[i]["dE"] for i in ids}

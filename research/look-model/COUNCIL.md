@@ -9,6 +9,7 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | Round | Claude | OpenAI |
 |---|---|---|
 | 1 (2026-11-05) | 4/10 | 3/10 |
+| 2 (2026-11-06) | 5/10 | 3/10 |
 
 ## Findings
 
@@ -25,3 +26,12 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R1-9 | OpenAI | should | Promotion rule not followed: DINO within noise yet followed up | partly: round 3 is its two-seed check | fixed: decisions recorded in `results.tsv` |
 | R1-10 | Claude | should | `compare.py` treats cases as independent though they share 12 scenes | yes: code | fixed: two-way bootstrap (cases and scenes) in `compare.py` |
 | R1-11 | Claude | nit | Bad train scenes (misaligned decodes, near black) | yes: 11 found | fixed: `train-bad-scenes.json` |
+| R2-1 | Claude | blocker | val2's refs were mostly the old session; ref source confounded with recipe DR; 60 of 80 recipes asked for a DR the owners can't show | yes: `make()`, tags | fixed before any score: new ref days, two new and one old per case, recipes at DR100 |
+| R2-2 | OpenAI | blocker | No score on val2; wild can't run | yes | fixed: wild built from library samples, val2 scored from now on, old val kept as the DR stratum |
+| R2-3 | Claude | should | DR head is dead: 80 of 80 val answers say DR100 | noted, unmeasured | open: DR400 from Sep 26 in training, then rescore; swap DR to truth to measure it |
+| R2-4 | Claude | should | Portrait rotation wrong for EXIF Orientation 6 | yes: tag 6 on DSCF2317, 3 of 371 old scenes | fixed: `common.exif_orientation`; re-screen all scenes after rendering |
+| R2-5 | both | should | Argmin over a wide pool is winner's curse; predicted gain correlates -0.26 with real gain; gating loses at every threshold | from Claude's join, not re-run | parked: critic branch closed for now; no more ranking work without a new chooser |
+| R2-6 | Claude | should | Bootstrap should resample days on val2 | yes: 5 days | fixed in `compare.py` |
+| R2-7 | Claude | should | Thresholds uncalibrated | known | open: the owner's blind A/B |
+| R2-8 | Claude | idea | Unprocess many public photos into simulator inputs for scene variety | untested | open: next round after retraining; disk and licences first |
+| R2-9 | OpenAI | should | Train a chooser directly on camera-rendered candidates | plausible | declined for now: the reasons in R2-5 and the simulator gap come first |

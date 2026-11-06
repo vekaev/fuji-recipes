@@ -105,6 +105,18 @@ def load_photo(path):
 _raw_cache = {}
 
 
+def exif_orientation(raf):
+    """The shot's EXIF orientation: 8 and 6 are the two portrait grips."""
+    import subprocess
+    stem = os.path.splitext(os.path.basename(raf))[0]
+    path = f"{DATA}/meta-cache/{stem}.orient"
+    if os.path.exists(path): return int(open(path).read())
+    r = subprocess.run(["exiftool", "-fast", "-s3", "-n", "-Orientation", raf], capture_output=True, text=True).stdout.strip()
+    v = int(r) if r.isdigit() else 1
+    os.makedirs(f"{DATA}/meta-cache", exist_ok=True); open(path, "w").write(str(v))
+    return v
+
+
 def load_raw(raf):
     """The Mac's linear decode of a scene (sRGB primaries, 0..1), at the working size."""
     if raf in _raw_cache: return _raw_cache[raf]
@@ -112,7 +124,7 @@ def load_raw(raf):
     stem = os.path.splitext(os.path.basename(raf))[0]
     a = tifffile.imread(f"{DATA}/raw/{stem}.tiff").astype(np.float32)[..., :3] / 65535.0
     if a.shape[0] > a.shape[1]:   # macOS turns portrait shots upright; the camera's preview stays in sensor orientation
-        a = np.ascontiguousarray(np.rot90(a, 3))
+        a = np.ascontiguousarray(np.rot90(a, 1 if exif_orientation(raf) == 6 else 3))
     out = np.stack([np.asarray(Image.fromarray(a[..., c], mode="F").resize((W, H), Image.BOX)) for c in range(3)], -1)
     _raw_cache[raf] = out.astype(np.float32)
     return _raw_cache[raf]
