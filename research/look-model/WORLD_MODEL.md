@@ -23,6 +23,12 @@
 
 Split v3, val (80 fixed cases; `results.tsv` has every run): neutral 7.29 / 0 matches, library's most common 6.87 / 1.
 
+Clean runs (paired noise about ±0.15): camera renders only 3.99, + proxy looks 3.72 and 3.70 (two seeds, so seed noise is
+small), + look loss 3.93 (under-trained: fewer steps), vote of those three 3.59, vote of the two seeds 3.79 (voting only
+helps when the models differ). Proxy 2.32 on val scenes (from 3.3) after scene-balanced sampling and clean recipes.
+Attribution from the 3.72 model, truth swapped in: WB saves 0.33, film 0.47, tone 0.39, the rest 0.49. No single setting
+dominates. Answers shrink to the middle: highlight 3.5 reads 0, shadow 3.5 reads 0.5, Kelvin 8300 reads 6600.
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be

@@ -40,21 +40,38 @@ def decode_inputs(rafs):
     return [common.load_raw(r) for r in rafs]
 
 
+def load_models(names):
+    models = []
+    for name in names.split(","):
+        m = enc_mod.Encoder().to(dev)
+        m.load_state_dict(torch.load(f"{DATA}/models/{name}", map_location=dev)); m.eval()
+        models.append(m)
+    return models
+
+
+def answer(models, refs):
+    """Several encoders vote: probabilities and settings averaged, then the WB shift of the mode they chose together."""
+    with torch.no_grad():
+        es = [(m, m.embed(refs)) for m in models]
+        probs = {k: torch.stack([torch.softmax(m.heads[k](e), -1) for m, e in es]).mean(0) for k in enc_mod.HEADS}
+        r = torch.stack([m.reg(e) for m, e in es]).mean(0)
+        shifts = torch.stack([m.shift(e) for m, e in es]).mean(0).reshape(-1, len(WBS), 2)
+        reg = models[0].read(r, r, shifts, probs["wb"].argmax(-1))
+    return {k: v[0].cpu() for k, v in probs.items()}, reg
+
+
 def main():
     case = sys.argv[-1]
-    model = enc_mod.Encoder().to(dev)
-    model.load_state_dict(torch.load(f"{DATA}/models/{arg('--encoder', 'encoder.pt')}", map_location=dev)); model.eval()
+    models = load_models(arg("--encoder", "encoder.pt"))
     refs = torch.tensor(load_refs(case))[None].to(dev)
-    with torch.no_grad():
-        logits, reg = model(refs)
-    logits = {k: v[0].cpu() for k, v in logits.items()}
+    logits, reg = answer(models, refs)
     guess = enc_mod.decode(logits, reg[0].cpu().numpy())
     if not arg("--proxy"):
         print(json.dumps(guess)); return
     import refine
     rafs = json.load(open(os.path.join(case, "inputs.json")))["inputs"]
     raws = decode_inputs(rafs)
-    best = refine.fit(model, refs, raws, rafs, logits, reg[0], f"{DATA}/models/{arg('--proxy')}", dev,
+    best = refine.fit(models[0], refs, raws, rafs, logits, reg[0], f"{DATA}/models/{arg('--proxy')}", dev,
                       steps=int(arg("--steps", 60)), films=int(arg("--films", 3)))
     print(json.dumps(best))
 
