@@ -44,6 +44,11 @@ Round 6 and 7, same data and steps, two seeds, clean colour on wild2 / val2: no 
 colourful scenes 7.68 / 4.50, real-recipe pool 7.89 / 4.22, **public photos as half the simulator's scenes 6.91 / about 4.3**. Plain Provia
 9.94 / 9.46, best fixed recipe 9.19 / 9.24. So scene variety is what moves real photos, as the reviewers argued; encoder features don't.
 
+**A fairer bar:** one fixed central recipe (Kodachrome 25, the library's medoid) gets clean colour 7.26 on wild2 and 9.16 on val2. So on
+wild2's colour cases the best model (6.91) isn't proven better than always answering that recipe (-0.35 ± 0.70), while on val2 it clearly is (-4.90 ± 0.62).
+wild2's recipes are alike and val2's are varied, so wild2 rewards a good average. Report against this bar from now on. Retrieval lost: top-1 7.98-8.27;
+even a perfect pick of three is only 6.32-7.04, and three fixed central recipes with a perfect pick get 6.85 (COUNCIL R4-8 aside).
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be
