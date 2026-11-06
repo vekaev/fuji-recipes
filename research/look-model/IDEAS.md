@@ -17,8 +17,8 @@ repo is public.
 - [x] 9. Fujifilm internals: measured tone curves and film simulation LUTs, how Highlight, Shadow, DR, Clarity and Color Chrome work, measuring them with test charts rendered on the camera.
 - [x] 10. Data: more scene variety without more shooting. Public X-Trans RAF samples, domain randomisation, active learning (which renders teach the most), hard-example mining.
 - [x] 11. Analysis by synthesis: search over candidates with a learned critic, ranking recipes, neural LUTs fitted to examples and then matched to the camera's settings.
-- [ ] 12. Apps that do this today (Color Pal, ToneChef, recipe-detector, Fuji Pic and others): what they claim, what users say about the results, what they get wrong.
-- [ ] 13. Real recipe statistics: which film, WB and shift combinations published recipes actually use (Fuji X Weekly app filters, recipe sites), as a joint prior or mixture weights, and their sample photos as extra validation scenes.
+- [x] 12. Apps that do this today (Color Pal, ToneChef, recipe-detector, Fuji Pic and others): what they claim, what users say about the results, what they get wrong.
+- [x] 13. Real recipe statistics: which film, WB and shift combinations published recipes actually use (Fuji X Weekly app filters, recipe sites), as a joint prior or mixture weights, and their sample photos as extra validation scenes.
 - [ ] 14. Candidate selection that never regresses: RetouchLLM-style propose, score against the example set, keep the incumbent unless beaten; and content-matched retrieval of library renders (RefRetouch) as the scene/look split.
 
 - [ ] 15. Proxy generalisation diagnostics: does the proxy memorise scene identity through `scene_vec`? Leave-session-out early stopping, noise or dropout on scene features, mixup of scenes, ΔE00 training loss.
@@ -42,6 +42,7 @@ repo is public.
 - [ ] 29. Wild calibration of the encoder (RoPE-style): a few dozen Commons sessions with EXIF recipes (split by photographer) to fine-tune only an embedding adapter and tune a transport-weighted vote over the camera-render bank; today the wild set is 7 cases and 10 downloaded images, evaluation only.
 
 New angles go at the end. An agent adds one or two if its reading points somewhere unexplored.
+- [ ] 43. Recipe-library retrieval as the product: match the examples to the nearest published recipes (Fuji X Weekly and similar, with sample photos) and render the top 3 on the owner's own RAWs; measure how often a library recipe is already within the 'close enough' ΔE.
 
 ## Findings
 
@@ -276,3 +277,38 @@ Ideas
 1. **De-render then fit (angle 28).** Train a net on our camera pairs (render of any recipe to the same scene's neutral, plus uncertainty), fit a per-channel tone curve and 3x3 matrix between each example and its estimate, and use that transform (scene cancelled by construction) as encoder input or to pick among training transforms by nearest neighbour. Could lower the score since the chooser then compares aligned pixels, not scenes; augment with JPEG, resize, overlays inside the net only.
 2. **Wild calibration (angle 29).** Fetch dozens more Commons sessions (split by photographer), fine-tune an embedding adapter on half, and replace the argmin by a transport-weighted vote over camera-render embeddings. Could lower it because the 4.8 vs 8.4 gap is a domain gap that only wild labels measure and shrink.
 3. **Match the channel (cheap).** Apply each example file's own quantisation, size and chroma subsampling to training references and candidate renders, and convert any ICC profile to sRGB: `common.load_photo` ignores embedded profiles, though none of the 10 downloaded wild files carries one, so check on the full pool first.
+
+### Angle 12: Apps today (2026-11-06)
+
+Read: store and product pages, all 2026. No independent accuracy review of any app turned up; Reddit not reached.
+
+| App | Input and price | Claim / what users say |
+|---|---|---|
+| [ToneChef](https://apps.apple.com/us/app/tonechef/id6760789552) | 1-4 reference photos plus camera model; free, paid credits | "ready to dial in" settings; 1 rating, no reviews |
+| [Color Pal](https://mwm.ai/apps/color-pal-app/6774219494) | one library photo; price not listed; pushes to camera over USB, exports LUT | palette, tone, WB analysis; 5 ratings (June 2026) |
+| [Fuji Frame](https://apps.apple.com/no/app/id6780652234) | one image or text; free, Pro about 99 NOK/month | "engineered to emulate"; split-toning "approximates"; no reviews |
+| [Fujicipe](https://www.hunted.space/product/fujicipe) | any photo; free first recipes, credit packs | tuned to the body; maker admits copied recipes often missed; 0 upvotes |
+| [recipe detector](https://dev.to/henry_pham/from-pixels-to-presets-building-an-ai-that-masters-camera-recipes-30gd) | one image; web | CNN with several heads, trained on Fuji X Weekly images; "85%" never defined, no held-out set stated |
+| LUT-from-reference tools (HyperLuts, Imagen, Color.io, Retouch4me) | source plus reference | vendor claims only; output is a LUT, not settings |
+
+- [Fuji X Weekly's test](https://fujixweekly.com/2026/06/29/ai-cant-match-the-aesthetic-correctly/) (2026-06-29): known-recipe photos given to chatbots and recipe apps. Across 20 tries the true film sim was never picked, Classic Chrome nine times, results changed on repeat, one pairing was invalid on the camera. His verdict: no better than random.
+- Nobody asks for a chart or RAW. Nobody shows uncertainty or abstains; all return one confident recipe. Likely method: a vision model or CNN guessing from the look and from popular-recipe priors (inference, not documented).
+- Apps that read EXIF ([Filos](https://mwm.ai/apps/filos/6761323774), [filmdetect](https://github.com/honza/filmdetect)) are exact but only work on the camera's own JPEGs.
+
+Ideas
+1. **Three candidates, rendered on the user's own photo, pick one.** Closeness is judged by eye on a familiar scene, so cross-scene colour error never has to be solved exactly. Needs only a top-3 that spans the plausible set; the owner's pick is also label data (angle 24).
+2. **Prior-bias check.** Classic Chrome dominates guesses because it dominates published recipes. Report our model's film-sim confusion matrix against the Fuji X Weekly prior; if we are no better than the prior on real photos, ship the prior mixture plus the chooser (angle 43).
+3. **Beat them on their own test.** Their test is repeatable: run our model on the Fuji X Weekly photos with known recipes (X-E5 ones) as extra real validation scenes, and report consistency across rewordings/crops as a metric.
+
+### Angle 13: Real recipe statistics (2026-11-06)
+
+**Route.** Fuji X Weekly has no export: [its recipes hub](https://fujixweekly.com/recipes) only picks a sensor, settings sit on each post, and it claims 400+ recipes, some app-only (paid, so out). Public plain-settings sources I found: a GitHub collection of [81 X-Trans V recipes](https://github.com/adrianzzk/fujifilm-recipes) (X-E5 listed as compatible, each one a settings table citing its Fuji X Weekly post; no licence file, so keep only the numbers); [akirichev's X RAW Studio files](https://github.com/akirichev/fujifilm-recipes) (69 .FP1, X-T3 era); [ebrock's canonical-recipes.json](https://github.com/ebrock/inkframe-recipes) (10, machine-readable). Reading the 81 settings tables took 82 API calls, nothing saved. Realistic total: about 150 distinct X-Trans V/IV recipes as facts, 49 of ours included. Mind that the 81 and our library may overlap (same site).
+
+**Shape (the 81, my count).** Film: Nostalgic Neg 26%, Classic Neg 16%, Classic Chrome 16%, Reala Ace 12%, Eterna 12%, mono 11%, Provia/Velvia/Astia under 8% together. WB: Kelvin ~45%, Auto 21%, Daylight 19%, rest rare (our random: Kelvin 24%, Auto 40%). Color Chrome Strong 63%, FX Blue spread. Color +4 in a third, +2..+4 in 60%. Clarity -2/-3 in 60%, 0 in 7% (random: 50% zero). Highlight median -1 (-2..0 dominates), shadow -2..+2.5, DR400 55% / DR200 26%. Shifts: R sd 4, B sd 3.8, mean B -2.6, correlation -0.32. Our library differs again (Classic Neg/CC 72%, Color Chrome Strong 84%): it is one person's taste, so perturbing it teaches that taste.
+
+**Ideas**
+1. **Replace uniform-random with prior-sampled recipes.** Fit independent marginals per setting plus film-conditional colour/clarity and a correlated R/B shift on the ~150, smoothed (Dirichlet add-0.5, tails kept so extremes still appear). Draw half of training from it, keep a 10-15% uniform floor. Why: random recipes (5.37) spend capacity on combinations nobody uses (positive highlight with Color -4), and the real/random gap suggests the prior does real work.
+2. **Use the prior as a head target, not just data.** Mix the model's head with the prior (log-linear, learned weight per setting) and report the MAP under it. Why: shrinkage already moves answers to the middle; the prior's mode (Highlight -1, Clarity -2) is a better "middle" than 0.
+3. **Prior-weighted validation.** Re-weight val/test cases by prior likelihood (no new renders) and report that next to the plain mean. Why: tells whether improvement on random recipes matters for real use; also stops us tuning toward the owner's library.
+
+Not reached: Fuji X Weekly app popularity, per-recipe sample photos as scenes (copyrighted, no bulk route).

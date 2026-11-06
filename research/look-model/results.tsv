@@ -20,3 +20,7 @@ c80a16d	3.45	0.25	6.41	0.42	40	open: within noise; round 3 is its two-seed check
 -	val2 lit 4.90	8/25	7.21	0.49	40	val2 reference: predates fixes	dino1, val2
 -	val2 lit 9.46	0/1	13.44	0.01	0	baseline	neutral Provia, val2
 -	val2 lit 9.24	1/11	13.35	0.26	0	baseline	library most common, val2
+-	val2 lit 4.91	10/31	7.11	0.55	50	kept: reference	r4 plain, val2
+-	val2 lit 4.82	13/32	7.04	0.53	50	kept: reference	r4 spread, val2
+-	val2 lit 4.55	15/38	6.64	0.53	50	check: second seed of spread, within noise of r4 spread	r5 spread seed 1, val2
+-	val2 lit 4.14	16/46	6.05	0.54	50	KEPT: first real gain, -0.68 ± 0.23 vs r4 spread, -0.41 ± 0.19 vs seed 1. Second seed due in round 6	r5 mid, val2 (DINOv2 middle-layer statistics)

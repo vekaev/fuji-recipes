@@ -11,7 +11,7 @@ from encoder import targets, HEADS
 
 
 class Generator:
-    def __init__(self, model_path, dev, augment=True):
+    def __init__(self, model_path, dev, augment=True, pool="synth-recipes.json"):
         self.dev = dev
         self.augment = augment
         self.model = proxy_mod.Proxy().to(dev)
@@ -22,7 +22,7 @@ class Generator:
         self.S = torch.tensor(np.stack([common.scene_vec(common.load_raw(s["raf"]), common.raf_meta(s["raf"])) for s in scenes])).to(dev)
         self.dr400 = [i for i, s in enumerate(scenes) if s["dr"] >= 400]
         # A frozen pool made by jobs.py pool: none within 4 steps of a val or test recipe.
-        self.pool = json.load(open(f"{DATA}/synth-recipes.json"))
+        self.pool = json.load(open(f"{DATA}/{pool}"))
         self.rng = random.Random(12345)
 
     def recipe(self):
