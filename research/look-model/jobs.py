@@ -79,10 +79,10 @@ def main():
     new.sort(key=lambda j: j["raf"])
     os.makedirs(f"{DATA}/chunks", exist_ok=True)
     letters = "abcdefghijklmnopqrstuvwxyz"
+    free = (f"{DATA}/chunks/train-{a}{b}" for a in "cdefghij" for b in letters if not os.path.exists(f"{DATA}/chunks/train-{a}{b}"))
     size, names = 200, []
     for i in range(0, len(new), size):
-        c = i // size
-        name = f"{DATA}/chunks/train-{'cdefghij'[c // 26]}{letters[c % 26]}"
+        name = next(free)
         names.append(name)
         with open(name, "w") as f:
             for j in new[i:i + size]: f.write(json.dumps(j) + "\n")
