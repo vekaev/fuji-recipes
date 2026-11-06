@@ -17,3 +17,6 @@ c80a16d	3.45	0.25	6.41	0.42	40	open: within noise; round 3 is its two-seed check
 -	lit 5.86	4/21	8.06	0.40	50	discarded: no gain vs dino1, +0.70 ± 0.41; real recipes 6.25 vs 4.70, random 5.42 vs 5.69	critic1 camera 8 (lit)
 -	lit 5.01	4/34	6.79	0.53	50	kept: clean reference, within noise of dino1	r4 plain, val (lit; match3/match5)
 -	lit 4.91	10/30	6.72	0.51	50	open: within noise of r4 plain; helps colour and random recipes, hurts mono; awaiting val2	r4 spread, val (lit; match3/match5)
+-	val2 lit 4.90	8/25	7.21	0.49	40	val2 reference: predates fixes	dino1, val2
+-	val2 lit 9.46	0/1	13.44	0.01	0	baseline	neutral Provia, val2
+-	val2 lit 9.24	1/11	13.35	0.26	0	baseline	library most common, val2

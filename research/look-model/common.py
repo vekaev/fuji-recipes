@@ -138,7 +138,7 @@ def raf_meta(raf):
     path = f"{DATA}/meta-cache/{stem}.json"
     if os.path.exists(path): return json.load(open(path))
     os.makedirs(f"{DATA}/meta-cache", exist_ok=True)
-    tmp = f"{DATA}/meta-cache/.{stem}.scenes.json"
+    tmp = f"{DATA}/meta-cache/.{stem}.{os.getpid()}.scenes.json"     # two trainings may start together
     json.dump([{"raf": raf}], open(tmp, "w"))
     out = subprocess.run([f"{DATA}/meta", tmp], capture_output=True, text=True).stdout.strip().splitlines()
     m = json.loads(out[0]) if out else {}
