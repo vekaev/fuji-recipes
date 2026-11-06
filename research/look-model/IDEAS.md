@@ -7,9 +7,9 @@ repo is public.
 ## Angles
 
 - [x] 1. Reddit, photographers: r/fujifilm, r/fujix, r/FujiXWeekly, r/AskPhotography. How people work out a recipe from a photo by eye, which settings they say can or can't be told apart, what tricks work.
-- [ ] 2. Papers: estimating photo-finishing or ISP parameters from the output image alone, 2022–2026 (arXiv, CVPR, ICCV, SIGGRAPH), especially across different scenes.
-- [ ] 3. GitHub: differentiable ISPs, camera proxies, LUT extraction, Fujifilm simulation and recipe tools. Code or tricks worth borrowing.
-- [ ] 4. Simulation-based and amortised inference: posteriors from a simulator, normalizing flows, mixture density networks, MCMC through a differentiable simulator. Beating shrinkage to the middle on ambiguous settings.
+- [x] 2. Papers: estimating photo-finishing or ISP parameters from the output image alone, 2022–2026 (arXiv, CVPR, ICCV, SIGGRAPH), especially across different scenes.
+- [x] 3. GitHub: differentiable ISPs, camera proxies, LUT extraction, Fujifilm simulation and recipe tools. Code or tricks worth borrowing.
+- [x] 4. Simulation-based and amortised inference: posteriors from a simulator, normalizing flows, mixture density networks, MCMC through a differentiable simulator. Beating shrinkage to the middle on ambiguous settings.
 - [ ] 5. Colour constancy and white balance: separating the light's colour from a look's cast, without the RAW.
 - [ ] 6. Stack Overflow, Cross Validated, Data Science SE, r/MachineLearning, Hacker News: regression to the mean, ordinal targets, mixed discrete and continuous outputs, losses that keep extremes.
 - [ ] 7. Learning from a set of images: DeepSets, attention over photos, few-shot style encoders, style encoders from photo retouching (Exposure, Neural Preset, Deep Preset and what cites them).
@@ -19,6 +19,12 @@ repo is public.
 - [ ] 11. Analysis by synthesis: search over candidates with a learned critic, ranking recipes, neural LUTs fitted to examples and then matched to the camera's settings.
 - [ ] 12. Apps that do this today (Color Pal, ToneChef, recipe-detector, Fuji Pic and others): what they claim, what users say about the results, what they get wrong.
 - [ ] 13. Real recipe statistics: which film, WB and shift combinations published recipes actually use (Fuji X Weekly app filters, recipe sites), as a joint prior or mixture weights, and their sample photos as extra validation scenes.
+- [ ] 14. Candidate selection that never regresses: RetouchLLM-style propose, score against the example set, keep the incumbent unless beaten; and content-matched retrieval of library renders (RefRetouch) as the scene/look split.
+
+- [ ] 15. Proxy generalisation diagnostics: does the proxy memorise scene identity through `scene_vec`? Leave-session-out early stopping, noise or dropout on scene features, mixup of scenes, ΔE00 training loss.
+- [ ] 16. Structured colour stages for a recipe-conditioned proxy: tone curve + chroma LUT + luma-guided local coefficients, with hypernetwork conditioning (read the Modular Neural ISP paper itself, arXiv 2512.08564).
+- [ ] 17. Decision-theoretic training: loss as expected render ΔE (proxy) under the model's own samples instead of per-setting loss; ordinal/cumulative-link heads for shadow, highlight, shift; measure which recipe pairs the camera renders as equal and use those as label equivalence classes.
+- [ ] 18. Conformal or SBC-based calibration of the recipe posterior, to pick per setting between answering and abstaining (copying the neutral value).
 
 New angles go at the end. An agent adds one or two if its reading points somewhere unexplored.
 
@@ -102,3 +108,45 @@ Read-only web pass; nothing downloaded. "Read" means I opened the page; claims m
 2. Real Fuji JPEGs from Commons with EXIF recipes: only source of true scene variety with true labels; value is a validation set for proxy and encoder more than training.
 3. Fujifilm X-E5 LUT pack and abpy profiles as a free prior to check film colour maps; hours of work, small gain.
 Not worth it now: PPR10K (406 GB), RAISE full (350 GB), HDR+ full (765 GiB).
+
+### Angle 2: Parameter estimation papers (2026-11-05)
+
+Thin field: no paper recovers camera or preset settings from other-scene examples with reported cross-scene numbers. Read in full or HTML body unless noted.
+
+- **RetouchLLM**, [arXiv 2510.08054](https://arxiv.org/abs/2510.08054) (partly read, no code link seen): training-free loop; a VLM describes the difference, an LLM writes edits (7 filters), and a CLIP score against the average of 5 references picks the best of 3 candidates. The incumbent stays a candidate, so a step never gets worse. FiveK/PPR10K, 8 styles: PSNR 20.75, dE 12.76, against fine-tuned RSFNet 18.69 / 16.82.
+- **RefRetouch**, [arXiv 2602.17044](https://arxiv.org/abs/2602.17044) (HTML, first 100k chars; [project](https://tememuruts.github.io/RefRetouch-Project-Page)): style latents from before/after pairs, separated from content; at test time it retrieves the top 3 reference pairs by content similarity (adapted SigLIPv2, beating DINOv2 and Lab histograms) and blends their latents. Using all references scored worse than a few close ones. FiveK/PPR10K/VCIRB PSNR, top on all; PSNR only, no dE.
+- **TSFlow**, [arXiv 2207.05430](https://arxiv.org/abs/2207.05430) (abstract; [code](https://github.com/SSRHeart/TSFlow)): a normalizing flow over style vectors; sampling gives several plausible retouches rather than one averaged answer. No numbers read.
+- Ambiguity: [parameter compensation](https://arxiv.org/abs/2404.12819) (abstract) shows coupled parameters offset each other; its fix is priors. [FIDE](https://arxiv.org/abs/2607.17411) (abstract; no code) uses ViT features of candidate renders to steer a diffusion proposal plus CMA-ES; it does not treat ambiguity. [Instance-specific black-box parameters](https://arxiv.org/abs/2407.17530) (BM3D, PSNR 36.5, [code](https://github.com/arnisha-k/instance-specific-param)) ignores it as well.
+- Not useful: language-driven CCM tuning ([2509.10765](https://arxiv.org/abs/2509.10765)), JarvisArt (agent, self-reported).
+
+Ideas:
+1. **Keep-the-incumbent critic loop.** Candidates from the encoder's top-k, scored by the critic on distance to the average of the examples' look statistics; take a challenger only if it beats the incumbent (the current mean answer) by a margin. Model change: inference only. Could lower the score because the shrunk middle answer is the floor and a challenger needs evidence to leave it.
+2. **Content-matched residuals.** For each example, retrieve the closest-content training scenes (DINO or SigLIP) and compare against their neutral renders (camera-made), so the encoder reads a look-minus-scene difference. Data: neutral renders already exist per scene. Could lower it because the scene part is cancelled with real renders, not a guess.
+3. **Sampled recipes through the proxy.** Flow or mixture head over recipes; draw 20, pick the medoid through the proxy (same as the medoid idea in WORLD_MODEL, but with samples trained for spread). Why: regression to the middle is a mean-loss artefact.
+
+### Angle 3: GitHub (2026-11-05)
+
+Searched repos by topic, read code through `gh api`; nothing cloned or run. GitHub holds almost no Fuji-specific science: [FujiSim](https://github.com/hulk-2019/FujiSim) (no licence stated) hard-codes hand-tuned film "tilts" and says they are not measured; Fujifier, fujifilm-converter and abpy profiles only re-label RAWs or reuse Adobe profiles. The useful finds are neural ISP designs.
+
+- **[Modular Neural ISP](https://github.com/mahmoudnafifi/modular_neural_isp)** (SIGGRAPH Asia 2026, 46 stars, CC BY-NC-SA 4.0, weights in repo). Its photofinishing stage is not a free per-pixel net. Small nets predict few numbers: 3 global-tone coefficients; a luma-guided bilateral grid of 5 local-tone coefficients (guide from three blur scales); a CbCr chroma LUT from a soft histogram of the image; optional 3D LUT. Losses add ΔE, TV on the local map and LUT smoothness.
+- **[ParamISP](https://github.com/woo525/ParamISP)** (CVPR 2024, 76 stars, MIT, weights). Camera parameters feed a hypernetwork that generates the weights of the tone heads (a 10-term quadratic colour polynomial plus a response curve), instead of scaling activations.
+- **[NILUT](https://github.com/mv-lab/nilut)** (AAAI 2024, MIT): a residual MLP on colour only, fitted to LUTs with L1; shows how little capacity a colour map needs.
+- [Awesome-Neural-ISP](https://github.com/RoryLi98/Awesome-Neural-ISP) (CC0) indexes 419 papers; its ISP-tuning section lists proxy-based tuners, mostly without code. Nobody publishes a recipe for keeping a proxy accurate on new scenes.
+
+Ideas:
+1. **Remove the scene fingerprint.** `scene_vec` carries six luma percentiles plus the mean: a unique signature per scene. With a few hundred scenes the net can learn "this scene needs this offset", which fits error rising while training goes on. ParamISP and Modular condition on camera metadata only. Test: keep only temperature, tint, baseline exposure, ISO, DR; or add noise or dropout to the rest; compare val ΔE against the 2.3–2.8 baseline. Cheap, proxy only.
+2. **Bottleneck the proxy.** Replace the free MLP by recipe-hypernet to (1D luma curve, chroma a/b LUT, local-tone grid guided by the existing blurred luma), applied to pixels. Capacity then sits in recipe space, which is what generalises across scenes. Add ΔE00 loss in Lab and smoothness penalties on curve and LUT (Modular's losses) in place of sRGB L1.
+3. **Smoothness probe on a colour grid.** Run the proxy on a synthetic grid of linear colours (as NILUT does with Hald grids) and penalise non-smooth or non-monotone responses. It regularises regions of colour space that train scenes never hit.
+
+### Angle 4: Simulation-based inference (2026-11-05)
+
+Read in full: none (fetch tool gave abstracts and one HTML body summary). RNPE page body read; MNLE, FMPE, TSNPE and MBR from abstracts and search snippets only, so treat their numbers as unchecked. No SBI paper found that handles a learned simulator at 2-3 ΔE, mixed settings and equivalent answers together.
+
+- **Robust NPE** ([Ward et al., 2210.06564](https://arxiv.org/abs/2210.06564)): plain NPE gives erratic posteriors when the simulator is off from reality. Fix: a per-statistic error model (tight spike or heavy-tailed slab), "denoise" the observation by MCMC under a prior-predictive flow, push the denoised draws through NPE and pool. 50k simulations per task; error model is a guess; the paper tests only artificial misspecification. Follow-ups: [RoPE](https://arxiv.org/abs/2405.08719) (small calibration set with true parameters, optimal transport), [PRNPE](https://arxiv.org/abs/2602.18004v1).
+- **Mixed discrete/continuous**: [MNLE](https://elifesciences.org/articles/77220v2) (categorical head plus conditional flow for the continuous part). [FMPE](https://arxiv.org/abs/2305.17161) uses flow matching, which allows ordinary architectures. [TSNPE](https://arxiv.org/abs/2210.04815): simulate only inside the previous round's high-density region of the posterior.
+- **Choosing one answer**: minimum Bayes risk ([overview](https://arxiv.org/pdf/2310.01387)): of the samples, return the one with lowest average loss against the others, not the mode or mean.
+
+Ideas:
+1. **Mixed posterior head plus MBR in render space.** Replace regression heads by autoregressive categorical heads (film, WB mode, DR) and a flow-matching or mixture head for the continuous settings. Draw about 32 recipes, render each on 4 scenes through the proxy, pick the sample with least mean lit ΔE00 against the others. Differs from the earlier medoid note: samples come from a trained spread, and equivalent pairs (WB mode and shift, DR vs highlight) cost nothing against each other because the loss is in renders, so they stop splitting the vote. Extremes survive as a sample.
+2. **Proxy-gap augmentation, RNPE-style.** Measure camera minus proxy residuals on held pairs, and add resampled residual fields to proxy renders in training, plus a share of real camera renders. The encoder then learns that 2-3 ΔE is nuisance, and proxy looks stop being a cleaner domain than the test photos.
+3. **Calibration check before building.** Run simulation-based calibration on val: rank of the truth among posterior samples per setting. Shrinkage shows as a hump in the rank histogram; it tells which settings (highlight, Kelvin) need a spread head and which are truly unidentifiable.
