@@ -1,4 +1,4 @@
-"""Is a change real? Paired comparison of two val runs: python3 -I research/look-model/compare.py "<label a>" "<label b>"
+"""Is a change real? Paired comparison of two val runs: python3 -I research/look-model/compare.py "<label a>" "<label b>" [val|val2|wild]
 Reads scores2.jsonl (lit pixels) when both runs are there, else scores.jsonl. Prints mean(b - a) and two errors: per case,
 and from resampling the eval scenes, which is the honest one because cases share few scenes.
 A gain counts when it's more than twice the two-way error, or holds across two seeds."""
@@ -7,8 +7,9 @@ D = os.path.expanduser("~/Library/Caches/FujiRecipes/look-model")
 def runs(name):
     p = f"{D}/{name}"
     return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
+want = sys.argv[3] if len(sys.argv) > 3 else "val"       # val, val2 or wild: labels repeat across sets
 def get(rs, label):
-    r = [x for x in rs if x["label"] == label and "cases" in x]
+    r = [x for x in rs if x["label"] == label and "cases" in x and x.get("set", "val") == want]
     return r[-1] if r else None
 la, lb = sys.argv[1:3]
 for name in ("scores2.jsonl", "scores.jsonl"):
