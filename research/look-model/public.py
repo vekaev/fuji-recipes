@@ -420,6 +420,10 @@ OI_META = ["https://storage.googleapis.com/openimages/2018_04/validation/validat
            "https://storage.googleapis.com/openimages/v7/oidv7-val-annotations-human-imagelabels.csv",
            "https://storage.googleapis.com/openimages/v7/oidv7-class-descriptions.csv"]
 OI_IMAGE = "https://open-images-dataset.s3.amazonaws.com/validation/{}.jpg"
+OI_SPLITS = {"validation": (OI_META, OI_IMAGE),
+             "test": (["https://storage.googleapis.com/openimages/2018_04/test/test-images-with-rotation.csv",
+                       "https://storage.googleapis.com/openimages/v7/oidv7-test-annotations-human-imagelabels.csv", OI_META[2]],
+                      "https://open-images-dataset.s3.amazonaws.com/test/{}.jpg")}
 CC_BY_2 = "https://creativecommons.org/licenses/by/2.0/"
 LONG_SIDE = 640
 NOT_A_PHOTO = {"Illustration", "Cartoon", "Drawing", "Sketch", "Clip art", "Screenshot", "Poster", "Logo", "Font", "Diagram", "Painting",
@@ -436,9 +440,10 @@ SUBJECTS = {"people": {"Person", "Man", "Woman", "Girl", "Boy", "People", "Human
                        "Landscape", "Mountain", "Forest", "Beach", "Lake", "River", "Sunset"}}
 
 
-def oi_candidates(folder, limit, seed=0):
+def oi_candidates(folder, limit, seed=0, split="validation"):
     """(rows in download order, counts): CC BY 2.0 by the row's own licence, no human-verified label saying it isn't a photo."""
     import csv, urllib.request
+    OI_META = OI_SPLITS[split][0]
     os.makedirs(f"{folder}/.meta", exist_ok=True)
     for url in OI_META:
         path = f"{folder}/.meta/{os.path.basename(url)}"
@@ -499,7 +504,7 @@ def why_not(im):
 MONO_SPREAD, FLAT_ONE, FLAT_EIGHT = 5.0, 0.15, 0.30
 
 
-def oi_fetch(r, folder, save_dropped=None):
+def oi_fetch(r, folder, save_dropped=None, image_url=OI_IMAGE):
     """One image: (id, 'kept' or why not, bytes stored)."""
     import urllib.error, urllib.request
     from PIL import Image, ImageOps
@@ -508,7 +513,7 @@ def oi_fetch(r, folder, save_dropped=None):
     data = None
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(OI_IMAGE.format(id), timeout=60) as resp:
+            with urllib.request.urlopen(image_url.format(id), timeout=60) as resp:
                 data = resp.read(40_000_001)
             break
         except urllib.error.HTTPError as e:
@@ -542,13 +547,16 @@ def oi_fetch(r, folder, save_dropped=None):
 
 
 def download():
-    """public.py download [--limit 15000] [--folder <look-public>]: at most `limit` images fetched; run again to resume."""
+    """public.py download [--limit 15000] [--folder <look-public>] [--split validation|test] [--store-gb 2.1]: at most `limit`
+    images fetched; run again to resume. One split per folder."""
     import threading, collections
     from concurrent.futures import ThreadPoolExecutor
     folder = os.path.expanduser(common_arg("--folder", PUBLIC))
     limit = int(common_arg("--limit", 15000))
     os.makedirs(folder, exist_ok=True)
-    order, counts = oi_candidates(folder, limit)
+    split = common_arg("--split", "validation")
+    store_limit = float(common_arg("--store-gb", STORE_LIMIT / 1e9)) * 1e9
+    order, counts = oi_candidates(folder, limit, split=split)
     print(counts, flush=True)
     credits, dropped = f"{folder}/credits.jsonl", f"{folder}/.meta/dropped.jsonl"
     done = {json.loads(l)["id"] for p in (credits, dropped) if os.path.exists(p) for l in open(p)}
@@ -557,8 +565,8 @@ def download():
     tally, stored, lock, t0 = collections.Counter(), [0], threading.Lock(), time.time()
     save = common_arg("--save-dropped")
     def one(r):
-        if stored[0] > STORE_LIMIT: return
-        id, why, size = oi_fetch(r, folder, save)
+        if stored[0] > store_limit: return
+        id, why, size = oi_fetch(r, folder, save, OI_SPLITS[split][1])
         with lock:
             tally[why] += 1; stored[0] += size
             if why == "kept":
