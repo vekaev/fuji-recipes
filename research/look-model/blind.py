@@ -205,5 +205,37 @@ def fit():
             if g: print(f"  {a} vs {b}: {sum(g)} of {len(g)}")
 
 
+def share():
+    """blind.py share: for each scored run with per-case results, the share of eval photos that would look the same to
+    the owner (P(same) from his fit, averaged over a case's eval photos, then over cases), with a 90% interval that
+    resamples both his answers and the cases."""
+    items = {it["id"]: it for it in json.load(open(f"{B}/items.json"))["items"]}
+    last = {}
+    for l in open(f"{B}/answers.jsonl"): a = json.loads(l); last[a["id"]] = a
+    pairs = [(items[i]["dE"], a["answer"]) for i, a in last.items() if items[i]["kind"] == "pair"]
+    x = np.array([d for d, _ in pairs])
+    hold = os.path.join(os.path.dirname(DATA), "look-holdout")
+    runs = []
+    for f in (f"{DATA}/scores2.jsonl", f"{hold}/scores2.jsonl"):
+        for l in open(f):
+            r = json.loads(l)
+            if "cases" in r and all("per" in c for c in r["cases"]) and (len(sys.argv) < 3 or r["label"].startswith(sys.argv[2])): runs.append(r)
+    rng = np.random.default_rng(1)
+    for name, ok in (("same look", ("same",)), ("same or slightly different", ("same", "slight"))):
+        y = np.array([a in ok for _, a in pairs], float)
+        ws = [logistic(x, y)]
+        while len(ws) < 1000:
+            k = rng.integers(0, len(x), len(x))
+            if y[k].min() != y[k].max(): ws.append(logistic(x[k], y[k]))
+        print(f"\n{name}:")
+        for r in runs:
+            per = [np.array(list(c["per"].values())) for c in r["cases"] if c["dE"] < 90]
+            def val(w, cs): return float(np.mean([np.mean(1 / (1 + np.exp(-(w[0] + w[1] * d)))) for d in cs]))
+            est = val(ws[0], per)
+            boots = [val(ws[b], [per[j] for j in rng.integers(0, len(per), len(per))]) for b in range(1, 400)]
+            lo, hi = np.percentile(boots, [5, 95])
+            print(f"  {r['set']:>6} {r['label']:<28} {100 * est:4.0f}%  ({100 * lo:.0f}-{100 * hi:.0f}%)  of {len(per)} cases")
+
+
 if __name__ == "__main__":
-    {"build": build, "serve": serve, "fit": fit}[sys.argv[1]]()
+    {"build": build, "serve": serve, "fit": fit, "share": share}[sys.argv[1]]()

@@ -63,6 +63,26 @@ Limits: summaries only (no per-case data, so no error bars); wild3 is 20 cases f
 touches train's Aug 6; DR100 recipes only; grain, sharpness and NR copied from the truth; match thresholds still
 uncalibrated (the owner's blind test next); one trained model.
 
+### The owner's blind test (Nov 7): what "same look" means
+
+`blind.py`: 74 pairs (12 identical catch pairs) and 40 triplets from existing camera renders of 8 of his scenes, local
+page, 7.7 minutes. Catch pairs 12 of 12 "same"; answers rise steadily with ΔE; in triplets ΔE's order agreed with his in 36 of 40.
+
+- **Same look:** 50% at lit ΔE 3.2 (90% interval 2.7-3.7), 75% at 2.3 (1.7-2.9).
+- **Same or only slightly different:** 50% at 5.9 (5.2-6.9), 75% at 4.7 (4.1-5.5).
+
+So match3 is close to "same look" at even odds; match5 is a little stricter than "at most slightly different". Better
+than either: P(same) from his fit, averaged over each case's photos (`blind.py share`, interval over his answers and cases):
+
+| Set | Fixed recipe: same / at most slightly | Model r9-xlong0 |
+|---|---|---|
+| test2, 80 | 7% / 32% | **39% / 78%** |
+| wild3, 20 real colour | 6% / 42% | **22% / 59%** (same 11-35%) |
+| wild2 (dev) | 11% / 40% | 24% / 56% |
+| val2 (dev) | 6% / 28% | 41% / 76% |
+
+One person, eight scenes, same-scene pairs; the real task compares across scenes, which may be more forgiving.
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be

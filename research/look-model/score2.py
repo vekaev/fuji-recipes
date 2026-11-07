@@ -140,7 +140,7 @@ def main():
             f" | real {part([r for r in rows if r['source'] != 'random'])} | random {part([r for r in rows if r['source'] == 'random'])} | {which} {label}")
     print(line)
     rec = {"time": time.strftime("%Y-%m-%d %H:%M"), "set": which, "label": label, "line": line}
-    if which not in ("test2", "wild3"): rec["cases"] = rows
+    if which not in ("test2", "wild3") or "--cases" in sys.argv: rec["cases"] = rows     # --cases: held-back sets after the final check, for reporting only
     with open(f"{base}/scores2.jsonl", "a") as f: f.write(json.dumps(rec) + "\n")
 
 

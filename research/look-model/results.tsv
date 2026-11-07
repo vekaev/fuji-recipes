@@ -67,3 +67,5 @@ r6	lit 8.03 p90 11.98 match3 0 match5 9 of 80 all 7.14 film 0.15 | colour lit 7.
 r6	lit 4.09 p90 6.36 match3 17 match5 47 of 80 all 3.70 film 0.51 | colour lit 4.46 m3 9 m5 32/63 | mono lit 2.71 m3 8 m5 15/17 | real lit 4.04 m3 6 m5 27/45 | random lit 4.16 m3 11 m5 20/35 | test2 fina	-	-	-	-	?	final r9 xlong0, test2
 r6	lit 6.82 p90 10.21 match3 0 match5 1 of 20 all 6.10 film 0.10 | colour lit 6.82 m3 0 m5 1/20 | mono - | real lit 6.82 m3 0 m5 1/20 | random - | wild3 final fixed recipe	-	-	-	-	?	final fixed recipe, wild3
 r6	lit 5.52 p90 7.78 match3 2 match5 6 of 20 all 4.99 film 0.60 | colour lit 5.52 m3 2 m5 6/20 | mono - | real lit 5.52 m3 2 m5 6/20 | random - | wild3 final r9 xlong0	-	-	-	-	?	final r9 xlong0, wild3
+blind	same look 50% at lit 3.19 (2.67-3.71), 75% at 2.28; same-or-slight 50% at 5.92; triplets 36/40	-	-	-	-	-	owner blind test, 114 answers
+blind	test2 P(same) model 39% fixed 7%; wild3 model 22% fixed 6%; at most slight 78/32, 59/42	-	-	-	-	-	blind.py share, rescored with --cases (same lines as final check)

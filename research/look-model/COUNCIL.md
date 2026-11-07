@@ -34,7 +34,7 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R2-4 | Claude | should | Portrait rotation wrong for EXIF Orientation 6 | yes: tag 6 on DSCF2317, 3 of 371 old scenes | fixed: `common.exif_orientation`; re-screen all scenes after rendering |
 | R2-5 | both | should | Argmin over a wide pool is winner's curse; predicted gain correlates -0.26 with real gain; gating loses at every threshold | from Claude's join, not re-run | parked: critic branch closed for now; no more ranking work without a new chooser |
 | R2-6 | Claude | should | Bootstrap should resample days on val2 | yes: 5 days | fixed in `compare.py` |
-| R2-7 | Claude | should | Thresholds uncalibrated | known | open: the owner's blind A/B |
+| R2-7 | Claude | should | Thresholds uncalibrated | known | done Nov 7: the owner's blind test, "same look" 50% at ΔE 3.2, P(same) reported (`blind.py`) |
 | R2-8 | Claude | idea | Unprocess many public photos into simulator inputs for scene variety | untested | gate failed: unprocessed inputs are 4.6-5.4 from the true decode through the simulator, against its own 3.5 (`public.py gate`; decode with borrowed facts alone is 4.6). Nothing downloaded. Parked |
 | R2-9 | OpenAI | should | Train a chooser directly on camera-rendered candidates | plausible | declined for now: the reasons in R2-5 and the simulator gap come first |
 | R3-1 | Claude | blocker | `--degrade` crashes on MPS and a missing model would log 99s | yes: code path; reviewer ran it 40 of 40 | fixed: resize without area mode; scoring refuses a missing model |
