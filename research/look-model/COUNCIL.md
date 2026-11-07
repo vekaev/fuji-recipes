@@ -58,3 +58,4 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R4-8 | Claude | idea | Reopen unprocessed public photos, judged on clean wild2 colour instead of the proxy gate | plausible: the gate was a proxy for what matters | tried: **the first real gain on real colour photos**, 7.85 to 6.91 in both seeds, against the same-data control. The earlier gate was the wrong question |
 | R4-9 | retrieval agent | should | 9.19 is a weak bar: one central recipe gets 7.26 on clean colour | yes: scored through `score2.py` | central recipe is now the baseline; the best model isn't proven better on wild2 colour |
 
+Round 5 (Nov 6): the Claude reviewer never reported; Codex is out of allowance until Dec 5. The final check above has not been reviewed.

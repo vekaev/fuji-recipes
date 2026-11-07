@@ -49,6 +49,20 @@ wild2's colour cases the best model (6.91) isn't proven better than always answe
 wild2's recipes are alike and val2's are varied, so wild2 rewards a good average. Report against this bar from now on. Retrieval lost: top-1 7.98-8.27;
 even a perfect pick of three is only 6.32-7.04, and three fixed central recipes with a perfect pick get 6.85 (COUNCIL R4-8 aside).
 
+### Final check (Nov 6), one look at each held-back set
+
+Chosen on wild2 before looking: `r9-xlong0` (public scenes, real-recipe pool, middle layers, spread, 40,000 steps; wild2 clean
+colour 6.40, all wild2 5.96). Before that, 16,000 steps gave 6.40 and 7.01 in two seeds, so run-to-run noise is about 0.6.
+
+| Set | Fixed central recipe | Model |
+|---|---|---|
+| test2, 80 cases (the camera's own previews as examples) | 8.03, m5 9, film 15% | **4.09**, m3 17, m5 47, film 51% (colour 4.46, mono 2.71) |
+| wild3, 20 real colour photos, stricter labels | 6.82, m5 1, film 10% | **5.52**, m3 2, m5 6, film 60% |
+
+Limits: summaries only (no per-case data, so no error bars); wild3 is 20 cases from one photographer; test2's Aug 5 day
+touches train's Aug 6; DR100 recipes only; grain, sharpness and NR copied from the truth; match thresholds still
+uncalibrated (the owner's blind test next); one trained model.
+
 ### Limits of this benchmark
 
 - Val's owner scenes: 10 of 12 from one session, 9 of them daylight; 30 of 45 refs from that session. A val gain may be

@@ -1,0 +1,4 @@
+Nov 6 final check, chosen model r9-xlong0 (public scenes, real-recipe pool, middle layers, cross-photo spread, 40,000 steps), one look at each held-back set:
+test2 (80 cases): fixed recipe 8.03, m5 9; model 4.09, m3 17, m5 47, film 51%.
+wild3 (20 real-photo colour cases, stricter labels): fixed recipe 6.82, m5 1; model 5.52, m3 2, m5 6, film 60%. n=20, no per-case data logged, one photographer.
+Stopped the automatic loop here. Next: the owner's blind comparison test to calibrate "same look".
