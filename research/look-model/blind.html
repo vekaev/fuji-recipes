@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind look test</title>
+<style>
+  /* Neutral mid-grey around the photos, so the page itself adds no colour. */
+  :root { --bg: #777; --ink: #f2f2f2; --dim: #d0d0d0; --pill: #1a1a1a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 16px; }
+  h1 { font-size: 30px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+  p { margin: 0; max-width: 620px; color: var(--dim); }
+  .row { display: flex; gap: 14px; justify-content: center; width: 100%; }
+  .ph { flex: 0 1 640px; aspect-ratio: 640 / 424; overflow: hidden; background: #666; }
+  .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }   /* cuts the camera's black bars */
+  #trip .ph { flex: 0 1 auto; width: min(640px, 52vh, 46vw); }     /* reference + two below fit a laptop screen */
+  #trip .ref .ph { width: min(520px, 40vh); }
+  .tag { text-align: center; color: var(--dim); font-size: 13px; margin-top: 6px; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 11px 22px; background: var(--pill); color: #fff; cursor: pointer; }
+  button:hover { background: #000; }
+  button kbd { font: inherit; opacity: .55; margin-left: 8px; }
+  .quiet { background: transparent; color: var(--dim); padding: 8px 12px; }
+  .quiet:hover { background: rgba(0,0,0,.15); }
+  .bar { width: min(100%, 1294px); display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; }
+  .hidden { display: none !important; }
+  @media (max-width: 700px) { .row { flex-direction: column; align-items: center; } .ph { width: 100%; } }
+</style>
+</head>
+<body>
+  <section id="intro">
+    <h1>same look?</h1>
+    <p style="margin-top:12px">Each screen shows the same photo twice, rendered with two recipes. Judge only the look: colour, tone, contrast.
+       Some pairs are identical on purpose. There are no scores and no right answers: answer by first impression, about 5 seconds each.</p>
+    <p style="margin-top:10px">The second part shows a reference on top and two versions below: pick the one closer to the reference.</p>
+    <p style="margin-top:10px">Keys: <b>1</b> same look, <b>2</b> slightly different, <b>3</b> clearly different; <b>←</b> / <b>→</b> in part two;
+       <b>Backspace</b> goes back one. You can close the page any time and carry on later.</p>
+    <div class="btns" style="margin-top:20px"><button id="start">Start</button></div>
+  </section>
+
+  <section id="pair" class="hidden" style="width:100%">
+    <div class="row"><div class="ph"><img id="pl" alt=""></div><div class="ph"><img id="pr" alt=""></div></div>
+  </section>
+
+  <section id="trip" class="hidden" style="width:100%">
+    <div class="row ref"><div><div class="ph"><img id="tref" alt=""></div><div class="tag">reference</div></div></div>
+    <div class="row" style="margin-top:14px"><div class="ph"><img id="tl" alt=""></div><div class="ph"><img id="tr" alt=""></div></div>
+  </section>
+
+  <div id="pairBtns" class="btns hidden">
+    <button data-a="same">Same look<kbd>1</kbd></button>
+    <button data-a="slight">Slightly different<kbd>2</kbd></button>
+    <button data-a="clear">Clearly different<kbd>3</kbd></button>
+  </div>
+  <div id="tripBtns" class="btns hidden">
+    <button data-a="left">Left is closer<kbd>←</kbd></button>
+    <button data-a="right">Right is closer<kbd>→</kbd></button>
+  </div>
+  <div id="bar" class="bar hidden"><button class="quiet" id="back">Back</button><span id="count"></span><span></span></div>
+
+  <section id="done" class="hidden">
+    <h1>done.</h1>
+    <p style="margin-top:12px">Thank you. Your answers are saved on this Mac. Tell Claude you've finished.</p>
+  </section>
+
+<script>
+let items = [], done = {}, i = 0, shownAt = 0, history = [];
+const $ = id => document.getElementById(id);
+
+async function load() {
+  const r = await (await fetch("/items")).json();
+  items = r.items; done = r.done;
+  i = items.findIndex(it => !(it.id in done));
+  if (Object.keys(done).length) $("start").textContent = `Continue (${Object.keys(done).length} of ${items.length} done)`;
+  if (i < 0) finish();
+}
+
+function preload(k) {
+  const it = items[k]; if (!it) return;
+  for (const u of [it.left_url, it.right_url, it.ref_url]) if (u) { const im = new Image(); im.src = u; }
+}
+
+function show() {
+  if (i < 0 || i >= items.length) return finish();
+  const it = items[i], pair = it.kind === "pair";
+  $("intro").classList.add("hidden");
+  $("pair").classList.toggle("hidden", !pair); $("pairBtns").classList.toggle("hidden", !pair);
+  $("trip").classList.toggle("hidden", pair); $("tripBtns").classList.toggle("hidden", pair);
+  $("bar").classList.remove("hidden");
+  if (pair) { $("pl").src = it.left_url; $("pr").src = it.right_url; }
+  else { $("tref").src = it.ref_url; $("tl").src = it.left_url; $("tr").src = it.right_url; }
+  const part = pair ? "Part 1" : "Part 2";
+  $("count").textContent = `${part} · ${Object.keys(done).length + 1} of ${items.length}`;
+  shownAt = performance.now();
+  preload(i + 1);
+}
+
+async function answer(a) {
+  const it = items[i]; if (!it) return;
+  const okKind = it.kind === "pair" ? ["same", "slight", "clear"] : ["left", "right"];
+  if (!okKind.includes(a)) return;
+  const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json" },
+                                     body: JSON.stringify({ id: it.id, answer: a, ms: Math.round(performance.now() - shownAt) }) });
+  if (!r.ok) { alert("Couldn't save that answer. Is the test still running in Terminal?"); return; }
+  done[it.id] = a; history.push(i);
+  i = items.findIndex(x => !(x.id in done));
+  show();
+}
+
+function back() {
+  if (!history.length) return;
+  i = history.pop(); delete done[items[i].id];   // the next answer for it replaces the old one
+  show();
+}
+
+function finish() {
+  for (const id of ["intro", "pair", "trip", "pairBtns", "tripBtns", "bar"]) $(id).classList.add("hidden");
+  $("done").classList.remove("hidden");
+}
+
+$("start").onclick = show;
+$("back").onclick = back;
+document.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => answer(b.dataset.a));
+document.addEventListener("keydown", e => {
+  if ($("intro").classList.contains("hidden") === false) { if (e.key === "Enter") show(); return; }
+  const m = { "1": "same", "2": "slight", "3": "clear", "ArrowLeft": "left", "ArrowRight": "right" }[e.key];
+  if (m) { e.preventDefault(); answer(m); }
+  if (e.key === "Backspace") { e.preventDefault(); back(); }
+});
+load();
+</script>
+</body>
+</html>
