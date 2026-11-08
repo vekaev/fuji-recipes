@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cross-scene look test</title>
+<style>
+  /* Neutral mid-grey around the photos, so the page itself adds no colour. */
+  :root { --bg: #777; --ink: #f2f2f2; --dim: #d0d0d0; --pill: #1a1a1a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+         min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 16px; }
+  h1 { font-size: 30px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+  p { margin: 0; max-width: 640px; color: var(--dim); }
+  .tag { text-align: center; color: var(--dim); font-size: 13px; margin-top: 4px; }
+  #ex { display: flex; gap: 10px; justify-content: center; flex-wrap: nowrap; max-width: 100%; }
+  #ex img { height: min(30vh, 260px); max-width: 32vw; object-fit: contain; display: block; background: #666; }
+  .mine { width: min(720px, 92vw, 68vh); aspect-ratio: 640 / 424; overflow: hidden; background: #666; margin: 0 auto; }
+  .mine img { width: 100%; height: 100%; object-fit: cover; display: block; }   /* cuts the camera's black bars */
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 11px 22px; background: var(--pill); color: #fff; cursor: pointer; }
+  button:hover { background: #000; }
+  button kbd { font: inherit; opacity: .55; margin-left: 8px; }
+  .quiet { background: transparent; color: var(--dim); padding: 8px 12px; }
+  .quiet:hover { background: rgba(0,0,0,.15); }
+  .bar { width: min(100%, 900px); display: flex; justify-content: space-between; align-items: center; color: var(--dim); font-size: 13px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <section id="intro">
+    <h1>same look?</h1>
+    <p style="margin-top:12px">On top: someone else's example photos of a recipe. Below: one of your photos, rendered by your camera with some recipe.
+       Would you say your photo has the examples' look: colour, tone, contrast? Ignore the subject and what the scene is.</p>
+    <p style="margin-top:10px">Some recipes repeat on purpose. There are no right answers: first impression, about 5 seconds each.</p>
+    <p style="margin-top:10px">Keys: <b>1</b> same look, <b>2</b> slightly different, <b>3</b> clearly different; <b>Backspace</b> goes back one.
+       You can close the page any time and carry on later.</p>
+    <div class="btns" style="margin-top:20px"><button id="start">Start</button></div>
+  </section>
+
+  <section id="item" class="hidden" style="width:100%">
+    <div id="ex"></div>
+    <div class="tag">examples</div>
+    <div class="mine" style="margin-top:12px"><img id="photo" alt=""></div>
+    <div class="tag">your photo</div>
+  </section>
+
+  <div id="btns" class="btns hidden">
+    <button data-a="same">Same look<kbd>1</kbd></button>
+    <button data-a="slight">Slightly different<kbd>2</kbd></button>
+    <button data-a="clear">Clearly different<kbd>3</kbd></button>
+  </div>
+  <div id="bar" class="bar hidden"><button class="quiet" id="back">Back</button><span id="count"></span><span style="width:60px"></span></div>
+
+  <section id="done" class="hidden">
+    <h1>done.</h1>
+    <p style="margin-top:12px">Thank you. Your answers are saved on this Mac. Tell Claude you've finished.</p>
+  </section>
+
+<script>
+let items = [], done = {}, i = 0, shownAt = 0, history = [];
+const $ = id => document.getElementById(id);
+
+async function load() {
+  const r = await (await fetch("/items")).json();
+  items = r.items; done = r.done;
+  i = items.findIndex(it => !(it.id in done));
+  if (Object.keys(done).length) $("start").textContent = `Continue (${Object.keys(done).length} of ${items.length} done)`;
+  if (i < 0) finish();
+}
+
+function preload(k) {
+  const it = items[k]; if (!it) return;
+  for (const u of [it.photo_url, ...it.example_urls]) { const im = new Image(); im.src = u; }
+}
+
+function show() {
+  if (i < 0 || i >= items.length) return finish();
+  const it = items[i];
+  for (const id of ["intro"]) $(id).classList.add("hidden");
+  for (const id of ["item", "btns", "bar"]) $(id).classList.remove("hidden");
+  $("ex").innerHTML = "";
+  for (const u of it.example_urls) { const im = document.createElement("img"); im.src = u; im.alt = ""; $("ex").appendChild(im); }
+  $("photo").src = it.photo_url;
+  $("count").textContent = `${Object.keys(done).length + 1} of ${items.length}`;
+  shownAt = performance.now();
+  preload(i + 1);
+}
+
+async function answer(a) {
+  const it = items[i]; if (!it) return;
+  const r = await fetch("/answer", { method: "POST", headers: { "Content-Type": "application/json" },
+                                     body: JSON.stringify({ id: it.id, answer: a, ms: Math.round(performance.now() - shownAt) }) });
+  if (!r.ok) { alert("Couldn't save that answer. Is the test still running in Terminal?"); return; }
+  done[it.id] = a; history.push(i);
+  i = items.findIndex(x => !(x.id in done));
+  show();
+}
+
+function back() {
+  if (!history.length) return;
+  i = history.pop(); delete done[items[i].id];   // the next answer for it replaces the old one
+  show();
+}
+
+function finish() {
+  for (const id of ["intro", "item", "btns", "bar"]) $(id).classList.add("hidden");
+  $("done").classList.remove("hidden");
+}
+
+$("start").onclick = show;
+$("back").onclick = back;
+document.querySelectorAll("button[data-a]").forEach(b => b.onclick = () => answer(b.dataset.a));
+document.addEventListener("keydown", e => {
+  if (!$("intro").classList.contains("hidden")) { if (e.key === "Enter") show(); return; }
+  if (!$("done").classList.contains("hidden")) return;
+  const m = { "1": "same", "2": "slight", "3": "clear" }[e.key];
+  if (m) { e.preventDefault(); answer(m); }
+  if (e.key === "Backspace") { e.preventDefault(); back(); }
+});
+load();
+</script>
+</body>
+</html>

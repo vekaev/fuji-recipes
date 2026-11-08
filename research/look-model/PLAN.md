@@ -5,6 +5,21 @@ gives the owner's own RAWs that look. Not a pick from the library: every setting
 Target: as close as it gets. The owner's bar: "like 9 out of 10, 10 out of 10 also good". The number the loop
 drives down is the mean ΔE00 on val; the match rate (worst eval scene ≤ 3) is reported next to it.
 
+## Now (Nov 8): choosing, not generating (COUNCIL round 6)
+
+The owner decided: build the cross-scene test he judges. Built but not run, and the page hasn't been seen yet.
+
+- `pick3.py`: first guess, second film, second WB per case. Candidates are made for wild2 and val2 from `r9-xlong0`.
+- `cross.py` + `cross.html`: his photo under the examples, 29 clean wild2 cases × 5 recipes (three candidates, the
+  examples' own recipe = the ceiling, the central recipe = the baseline) + 15 repeats. `build`, `serve` (port 8778), `fit`.
+- `DATA/camera-queue.sh` runs by itself once the camera is plugged in, in USB RAW CONV. mode, and needs no Claude:
+  pick3 wild2, `cross.py build`, the rest of r10's scores and a three-model vote, pick3 val2. Progress: `DATA/train-status.txt`.
+  It quits the Mac app when it takes the camera.
+- So far r10-own0 on wild2 is lit 6.05 against r9-xlong0's 5.96: within noise, the 437 new scenes alone didn't help.
+
+Next: he answers the test; `cross.py fit`. If the examples' own recipe rarely looks the same, the ceiling is the
+examples, not the model. If the best of three beats the first guess by far, build the picker into the app (Mac + iPhone).
+
 ## What we learned so far (2026-11-05)
 
 - Same-scene search on the real camera (the JPEG's own RAW developed until it matches): 10/16 recovered on the tuning

@@ -69,3 +69,4 @@ r6	lit 6.82 p90 10.21 match3 0 match5 1 of 20 all 6.10 film 0.10 | colour lit 6.
 r6	lit 5.52 p90 7.78 match3 2 match5 6 of 20 all 4.99 film 0.60 | colour lit 5.52 m3 2 m5 6/20 | mono - | real lit 5.52 m3 2 m5 6/20 | random - | wild3 final r9 xlong0	-	-	-	-	?	final r9 xlong0, wild3
 blind	same look 50% at lit 3.19 (2.67-3.71), 75% at 2.28; same-or-slight 50% at 5.92; triplets 36/40	-	-	-	-	-	owner blind test, 114 answers
 blind	test2 P(same) model 39% fixed 7%; wild3 model 22% fixed 6%; at most slight 78/32, 59/42	-	-	-	-	-	blind.py share, rescored with --cases (same lines as final check)
+r6	lit 6.05 p90 8.82 match3 4 match5 10 of 40 all 5.36 film 0.45 | colour lit 6.48 m3 2 m5 7/35 | mono lit 3.05 m3 2 m5 3/5 | real lit 6.05 m3 4 m5 10/40 | random - | wild2 r10 own0	-	-	-	-	?	r10 own0, wild2
