@@ -59,3 +59,17 @@ refuses the top model. Findings are checked by the orchestrator before anything 
 | R4-9 | retrieval agent | should | 9.19 is a weak bar: one central recipe gets 7.26 on clean colour | yes: scored through `score2.py` | central recipe is now the baseline; the best model isn't proven better on wild2 colour |
 
 Round 5 (Nov 6): the Claude reviewer never reported; Codex is out of allowance until Dec 5. The final check above has not been reviewed.
+
+Round 6 (Nov 7, `/council`, after the blind test): where should the next effort go?
+
+| Voice | Position |
+|---|---|
+| Architect (Claude, written first) | Score r10, then render the 437 new scenes on the camera and retrain the simulator: its error (3.5-3.7) is above "same look" (3.2), so it caps what the model can learn |
+| Skeptic | Stop treating it as model accuracy: show 3 deliberately different candidates on his own photo, he picks; picks are the cross-scene labels nothing has |
+| Pragmatist | Same; first check best-of-diverse-3 from renders, since the pool's best (1.55) is far better than the first guess (3.83) |
+| Critic | Measure the ceiling first: many Instagram examples were edited after the camera, so no recipe may match; a cross-scene set he judges, with repeats for his consistency. wild2 is worn out: under ~1 ΔE is noise |
+
+Verdict: the simulator retrain is deferred (three of three against; a better simulator still can't choose between
+close recipes). Next: score r10 (already paid for, read loosely), then a cross-scene ceiling test: ~20 real
+examples, a diverse top 3 (different films / WB) plus the pool's best, rendered on his photos, judged blind with
+repeats. If the diverse 3 holds a match far more often than the first guess, build the picker into the app.
