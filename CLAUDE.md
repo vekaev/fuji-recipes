@@ -129,6 +129,8 @@ Shared with `/recipe` and `fuji mcp`: field names in skills/fuji-recipes/referen
   New screens get an accessibility identifier and a UI test here. Mac UI tests: not added (they'd drive the owner's
   screen); the Mac shares the same views and model.
 
+Slow Mac app: measure first. `profile-app "Fuji Recipes"` samples the running app (`--reopen` to catch a window opening) and prints the heaviest frames; `profile-app --report` shows the last day of CPU and memory.
+
 ## Shipping
 
 - CLI + MCP: `scripts/install.sh` (public one-liner, POSIX sh), `scripts/release.sh X.Y.Z` (ask first: public),
