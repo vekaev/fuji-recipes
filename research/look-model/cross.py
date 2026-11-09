@@ -61,7 +61,7 @@ def build():
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cross.html")
 
 
-def serve(port=8778):
+def serve(port=int(os.environ.get("CROSS_PORT", 8778))):
     import http.server
     items = json.load(open(f"{C}/items.json"))["items"]
     files, public = {}, []
