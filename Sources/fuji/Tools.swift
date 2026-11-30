@@ -251,6 +251,9 @@ final class Tools: @unchecked Sendable {
     func callFromCode(_ name: String, _ a: JSON) async throws -> Any {
         guard CodeRunner.apiTools.contains(name) else { throw ToolError("\(name) isn't available in code.") }
         if name == "fuji_slots" { return try await slots(observe: false) }
+        if name == CodeModeAPI.opsTool {
+            return ["operations": definitions.first { $0["name"] as? String == "fuji_plan_write" }?["description"] as? String ?? ""] as JSON
+        }
         return try await call(name, a)
     }
 

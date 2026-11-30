@@ -192,6 +192,7 @@ final class MCPEndToEndTests: XCTestCase {
         let text = ((r["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String ?? ""
         XCTAssertTrue(text.contains("call the fuji_apply_write tool only after they approve"), text)
 
+        XCTAssertEqual("\(try tool("run_code", ["code": "return api.fuji_plan_ops().operations.includes('restore')"]))", "true")
         let failed = try call("tools/call", ["name": "run_code", "arguments": ["code": "api.fuji_recipe({ recipe: 'no-such-recipe' })"]])
         XCTAssertEqual((failed["result"] as? [String: Any])?["isError"] as? Bool, true)
 
