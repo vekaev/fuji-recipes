@@ -247,6 +247,13 @@ final class Tools: @unchecked Sendable {
         }
     }
 
+    /// run_code's way in: only the tools in `CodeRunner.apiTools`, and fuji_slots without writing slot history.
+    func callFromCode(_ name: String, _ a: JSON) async throws -> Any {
+        guard CodeRunner.apiTools.contains(name) else { throw ToolError("\(name) isn't available in code.") }
+        if name == "fuji_slots" { return try await slots(observe: false) }
+        return try await call(name, a)
+    }
+
     func render(_ a: JSON) async throws -> Any {
         let raw = URL(fileURLWithPath: (try str(a, "raw") as NSString).expandingTildeInPath)
         guard FileManager.default.fileExists(atPath: raw.path) else { throw ToolError("No file at \(raw.path).") }
@@ -344,10 +351,12 @@ final class Tools: @unchecked Sendable {
         return out
     }
 
-    func slots() async throws -> Any {
+    /// observe: record what the slots hold in the slot history (history/), as on every connect. Off from run_code,
+    /// so code only reads.
+    func slots(observe: Bool = true) async throws -> Any {
         let cam = try await Cameras.shared.require()
         let banks = try await cam.readAll()
-        if let i = try? await cam.deviceInfo() { library.observe(i, slots: banks.map { ($0.slot, $0.name, $0.settings) }) }
+        if observe, let i = try? await cam.deviceInfo() { library.observe(i, slots: banks.map { ($0.slot, $0.name, $0.settings) }) }
         var out = banks.map { b -> JSON in
             var o: JSON = ["slot": b.slot, "name": b.name, "summary": b.settings.summary, "settings": plain(b.settings)]
             if let (r, notes) = library.matchOnCamera(b.settings) { o["recipe"] = r.slug; o["recipeName"] = r.name; if !notes.isEmpty { o["cameraLimits"] = notes } }
