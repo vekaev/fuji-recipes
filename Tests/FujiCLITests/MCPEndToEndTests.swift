@@ -19,9 +19,16 @@ final class MCPEndToEndTests: XCTestCase {
     override func setUpWithError() throws {
         lib = FileManager.default.temporaryDirectory.appendingPathComponent("fuji-e2e-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: lib, withIntermediateDirectories: true)
+        try launch()
+    }
+
+    /// Starts `fuji mcp` (again, after stopping the running one) with these extra arguments.
+    func launch(_ extra: [String] = []) throws {
+        if let process, process.isRunning { try? input.close(); process.terminate(); process.waitUntilExit() }
+        buffer = Data()
         process = Process()
         process.executableURL = fuji
-        process.arguments = ["mcp"]
+        process.arguments = ["mcp"] + extra
         process.environment = ["FUJI_SIMULATE": "1", "FUJI_RECIPES": lib.path, "HOME": NSHomeDirectory()]
         let i = Pipe(), o = Pipe()
         process.standardInput = i; process.standardOutput = o; process.standardError = Pipe()
@@ -158,5 +165,41 @@ final class MCPEndToEndTests: XCTestCase {
 
         let report = "\(try tool("fuji_match_look", ["evaluate": true]))"
         XCTAssertTrue(report.contains("sample photos"), report)
+    }
+
+    /// Code mode over stdio: run_code reads the library and the simulated camera in one call, write tools are
+    /// undefined inside code, a plan made in code says to ask first, and --code-mode lists run_code instead of the reads.
+    func testRunCode() throws {
+        _ = try tool("fuji_sync_slots", ["photos": false])
+        let list = try call("tools/list", [:])
+        let names = ((list["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        XCTAssertTrue(names.contains("run_code") && names.contains("fuji_recipes"), "\(names)")
+
+        let count = try XCTUnwrap(try tool("run_code", ["code": """
+            const { count, recipes } = api.fuji_recipes();
+            const slots = api.fuji_slots();
+            return { count, listed: recipes.length, matched: slots.filter(s => s.recipe).length }
+            """]) as? [String: Any])
+        XCTAssertGreaterThan(count["count"] as? Int ?? 0, 0, "\(count)")
+        XCTAssertEqual(count["count"] as? Int, count["listed"] as? Int)
+        XCTAssertGreaterThan(count["matched"] as? Int ?? 0, 0, "\(count)")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: lib.appendingPathComponent("history").path), "fuji_slots from code doesn't write slot history")
+
+        let hidden = "\(try tool("run_code", ["code": "return ['fuji_apply_write', 'fuji_save_recipe', 'fuji_edit_recipe', 'fuji_tag', 'fuji_render', 'fuji_match_look', 'fuji_backup', 'fuji_sync_slots', 'fuji_import_photos', 'fuji_preferences'].map(t => typeof api[t]).join()"]))"
+        XCTAssertEqual(hidden, Array(repeating: "undefined", count: 10).joined(separator: ","))
+
+        let r = try call("tools/call", ["name": "run_code", "arguments": ["code": "const slug = api.fuji_recipes().recipes[0].slug; return api.fuji_plan_write({ operations: [{ slot: 'C2', recipe: slug }] }).planId"]])
+        let text = ((r["result"] as? [String: Any])?["content"] as? [[String: Any]])?.first?["text"] as? String ?? ""
+        XCTAssertTrue(text.contains("call the fuji_apply_write tool only after they approve"), text)
+
+        XCTAssertEqual(try tool("run_code", ["code": "return api.fuji_plan_ops().operations.includes('restore')"]) as? Bool, true)
+        let failed = try call("tools/call", ["name": "run_code", "arguments": ["code": "api.fuji_recipe({ recipe: 'no-such-recipe' })"]])
+        XCTAssertEqual((failed["result"] as? [String: Any])?["isError"] as? Bool, true)
+
+        try launch(["--code-mode"])
+        let coded = try call("tools/list", [:])
+        let only = ((coded["result"] as? [String: Any])?["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
+        XCTAssertTrue(only.contains("run_code") && only.contains("fuji_apply_write") && only.contains("fuji_save_recipe"), "\(only)")
+        XCTAssertFalse(only.contains("fuji_recipes") || only.contains("fuji_slots") || only.contains("fuji_plan_write"), "\(only)")
     }
 }

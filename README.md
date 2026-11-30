@@ -154,6 +154,41 @@ Any other MCP client: run `fuji mcp`.
 Reads change nothing. Restore any backup with `fuji_plan_write {"operations": [{"restore": "latest"}]}`.
 Every tool also runs from the shell: `fuji call <tool> '<json>'`, `fuji tools` lists them.
 
+### Code mode (`run_code`)
+
+After Cloudflare's [Code Mode](https://blog.cloudflare.com/code-mode): instead of one tool call per step, the agent
+writes a short JavaScript program against a typed `api` object, and only what it prints or returns comes back. A
+question like "my favourites and to-try recipes with their tags, creator, and which slot or kit holds each" is one
+`run_code` call instead of one call per recipe, and the recipes' full JSON never enters the agent's context.
+
+```js
+const { recipes } = api.fuji_recipes({ status: "favorite" });
+const slots = api.fuji_slots();
+return recipes.map(r => ({ slug: r.slug, in: slots.filter(s => s.recipe === r.slug).map(s => s.slot) }));
+```
+
+- **Only reads, plus a preview.** `api` has `fuji_camera`, `fuji_doctor`, `fuji_slots`, `fuji_recipes`, `fuji_recipe`,
+  `fuji_compare`, `fuji_kits`, `fuji_backups`, `fuji_guide`, `fuji_inbox`, `fuji_slot_history` and `fuji_plan_write`
+  (it prepares a camera write and changes nothing; `fuji_slots` from code doesn't record slot history). Everything
+  that writes stays a separate tool call: `fuji_apply_write` (after you approve the preview), library edits,
+  `fuji_import_photos`, `fuji_sync_slots`, `fuji_backup`, `fuji_preferences`, and `fuji_render` / `fuji_match_look`
+  (they write renders and recipes). When code prepares a plan, the reply says to show you the preview first.
+- **Sandbox.** A fresh JavaScriptCore context per run: no network, files, timers or `require`; 30 s (JavaScriptCore's
+  watchdog stops `while (true) {}`), 500 api calls and 100 KB of output per run. Tool errors are catchable
+  (`try/catch`). The tool's description carries short TypeScript declarations generated from the tools' input
+  schemas (one line per tool, only the output fields worth filtering on); `api.fuji_guide()` has the details and the
+  code-only `api.fuji_plan_ops()` returns the operations `fuji_plan_write` takes.
+- **`fuji mcp --code-mode`** (or `FUJI_MCP_CODE_MODE=1`) lists `run_code` in place of the tools code can call, next to
+  every tool it can't. That differs from the reference this follows (apple-reminders-calendar-mcp lists only
+  `run_code` and its apply tool): here the library edits, imports, backups, renders and `fuji_apply_write` all write,
+  so they can't run from code and need direct calls. Without the flag `run_code` is listed next to every tool.
+  `fuji call run_code '{"code": "…"}'` runs it from the shell.
+
+Measured on a throwaway library (37 recipes, 16 favourite or to-try, simulated X-E5), the question above: 19 tool
+calls returning 36,459 bytes the classic way, one `run_code` call returning 3,028 bytes (both ~0.05 s). `tools/list`
+(UTF-8 bytes): 15,531 before this change; `run_code` itself is 2,982; 18,514 with it listed next to every tool;
+13,241 with `--code-mode`.
+
 ## Recipes from reels (`/recipe`)
 
 `skills/fuji-recipes` is an agent skill (Claude Code, Codex): give it an Instagram reel, TikTok or YouTube link,
@@ -201,7 +236,8 @@ Thank you. MIT licence.
 ## Tests
 
 `scripts/test.sh` runs everything against a simulated X-E5 and a throwaway library: the FujiKit tests, the real
-`fuji mcp` binary driven like Claude, and the iPhone app's UI tests in the simulator.
+`fuji mcp` binary driven like Claude (including `run_code` and `--code-mode`), the code-mode sandbox with a fake
+dispatcher (`Tests/FujiCLITests/CodeModeTests.swift`), and the iPhone app's UI tests in the simulator.
 
 ## Releasing
 
